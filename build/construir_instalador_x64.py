@@ -36,7 +36,7 @@ MAGIC_TRAILER = b"CTSETUP1"
 
 MANIFIESTO_AS_INVOKER = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.3.0.0" processorArchitecture="amd64" name="GenteUtil.ControlTiempos.Setup" type="win32"/>
+  <assemblyIdentity version="1.4.0.0" processorArchitecture="amd64" name="GenteUtil.ControlTiempos.Setup" type="win32"/>
   <description>Instalador Control de Tiempos - Gente Util (x64)</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>

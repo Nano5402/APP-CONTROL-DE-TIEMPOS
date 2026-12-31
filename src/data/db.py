@@ -36,7 +36,7 @@ def _resolver_carpeta_migraciones() -> Path:
 
 
 CARPETA_MIGRACIONES = _resolver_carpeta_migraciones()
-REVISION_HEAD = "0005"
+REVISION_HEAD = "0006"
 
 
 def esta_en_head(motor: Engine) -> bool:

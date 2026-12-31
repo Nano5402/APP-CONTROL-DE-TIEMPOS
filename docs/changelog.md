@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.4.0 Release Oficial Unificado] — 2026-12-31 — Auto-Actualizador, Recordatorios Recurrentes, Exportación Excel (.xlsx), Detector de Inactividad, Pomodoro y Puente JSON Universal (PC x64 + Android 5.0–15)
+
+### Agregado
+- **Auto-Actualizador en 1 Clic desde GitHub Releases (`src/services/actualizador.py`, `VentanaPrincipal` y Android `js/app.js`)**:
+  - Consulta asíncrona contra `Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest` (100 % tolerante a operación offline), aviso discreto de nueva versión disponible, descarga con barra de progreso y verificación criptográfica `SHA-256` antes de lanzar el instalador.
+- **Recordatorios Recurrentes e Inicio Directo de Cronómetro (Migración Alembic `0006` + Android)**:
+  - Frecuencias `ninguna`, `diaria`, `laborales` (Lun–Vie), `semanal` (selector de días Lun–Dom) y `mensual` (con ajuste automático de fin de mes).
+  - Al completar un recordatorio recurrente (desde la tarjeta, el diálogo emergente o la acción rápida de la notificación en Android), avanza automáticamente a la siguiente ocurrencia futura y rearma su alarma.
+  - Botón **"Cronómetro"** tanto en las tarjetas como en la alerta emergente para convertir el recordatorio en actividad del día y arrancar el cronómetro al instante.
+- **Exportación Ejecutiva Nativa a Excel (`.xlsx` OpenXML) sin Dependencias Externas (`src/reports/generador_xlsx.py` y `js/xlsx.js`)**:
+  - Generación de libros `.xlsx` compatibles con Microsoft Excel, Google Sheets y LibreOffice en PC y Android, con estilos corporativos Gente Útil, autofiltros, paneles inmovilizados y fórmulas `SUM`/`AVERAGE` reales.
+- **Detector de Inactividad en Windows + Bloques de Enfoque Pomodoro con Utilín (`src/services/detector_inactividad.py`)**:
+  - Detección nativa con `GetLastInputInfo` (`user32.dll`) cuando el cronómetro queda corriendo durante una ausencia prolongada; al regresar al equipo ofrece descontar el tiempo ausente registrándolo como Pausa.
+  - Bloques de enfoque Pomodoro (`25/5 min` y `50/10 min`) en PC (con celebraciones y avisos de **Utilín**) y en Android.
+- **Puente de Intercambio JSON Universal (`src/services/intercambio_json.py` y `AlmacenLocal.importarJSON`)**:
+  - Exportación y fusión inteligente sin duplicar actividades, sesiones, categorías, proyectos ni recordatorios entre el PC y el teléfono Android sin requerir conexión a la misma red Wi-Fi.
+- **Empaquetado Descargable Único**:
+  - Instalador único sin UAC para Windows x64 (`Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe`) y APK Universal (`Control_de_Tiempos_Gente_Util_Android_Universal.apk`) compatible desde **Android 5.0 Lollipop (API 21)** hasta **Android 15** (bundle ES5 + triple firma `v1 + v2 + v3`).
+
 ## [1.6.0] — 2026-12-14 — Integración de Módulo de Recordatorios Programados con Diseño Glassmorphism
 
 ### Agregado

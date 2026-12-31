@@ -7,7 +7,7 @@
 
 #define NombreApp "Control de Tiempos — Gente Util"
 #define NombreCorto "ControlTiempos"
-#define VersionApp "1.3.0"
+#define VersionApp "1.4.0"
 #define EmpresaApp "Gente Util"
 #define EjecutableApp "ControlTiempos.exe"
 

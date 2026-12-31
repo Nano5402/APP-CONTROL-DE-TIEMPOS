@@ -1,8 +1,8 @@
-# Control de Tiempos — Gente Útil (`v1.3.0`)
+# Control de Tiempos — Gente Útil (`v1.4.0`)
 
-Suite **100 % local y privada** de productividad, cronometraje laboral, planeación semanal, macro-tareas, recordatorios programados con alertas sonoras personalizables y generación de reportes ejecutivos PDF — disponible para **PC Windows (x64)** y **Android (desde Android 5.0 hasta Android 15)**.
+Suite **100 % local y privada** de productividad, cronometraje laboral, planeación semanal, macro-tareas, recordatorios recurrentes con alertas sonoras personalizables y generación de reportes ejecutivos en **PDF y Excel (`.xlsx`)** — disponible para **PC Windows (x64)** y **Android (desde Android 5.0 hasta Android 15)**.
 
-> **Última versión publicada:** [**v1.3.0 — Ver en GitHub Releases**](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest)
+> **Última versión publicada:** [**v1.4.0 — Ver en GitHub Releases**](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest)
 
 ---
 
@@ -32,11 +32,12 @@ No necesitas descargar el código fuente ni instalar Python o herramientas adici
    - Marca si deseas crear accesos directos en **Escritorio / Menú Inicio** e **iniciar automáticamente con Windows** en la bandeja del sistema.
 4. Haz clic en **"Instalar ahora"** y luego en **"Finalizar"**.
 
-**¿Qué incluye la edición de PC?**
-- Cronómetro de jornada y actividades planeadas/extra con pausas categorizadas.
+**¿Qué incluye la edición de PC (`v1.4.0`)?**
+- Cronómetro de jornada, bloques **Pomodoro (`25/5` y `50/10`)** y **detector automático de ausencia/inactividad en Windows** (pregunta al volver si deseas descontar el tiempo ausente como Pausa).
 - Tablero de **Planeación Semanal** y **Proyectos / Macro-tareas**.
-- Módulo de **Recordatorios Programados** con alertas visuales, bandeja del sistema y **sonido configurable por tipo de notificación y prioridad** (compatible con altavoces y audífonos Bluetooth).
-- Exportación de **Reportes PDF vectoriales** (diario, semanal y mensual) y mensajes listos para WhatsApp.
+- Módulo de **Recordatorios Programados y Recurrentes** (*Diario*, *Lunes a viernes*, *Semanal*, *Mensual*), con conversión en 1 clic a actividad activa y **sonido configurable por tipo de notificación y prioridad** (compatible con altavoces y audífonos Bluetooth).
+- Exportación de **Reportes PDF vectoriales** y **Libros Ejecutivos Excel (`.xlsx`)** de 4 hojas con fórmulas `SUM` reales, más mensajes listos para WhatsApp.
+- **Auto-actualizador en 1 clic desde GitHub Releases** (con verificación `SHA-256`) y **Puente JSON Universal (`PC ↔ Android`)** sin requerir red compartida.
 - Asistente flotante **Utilín** (modos **2.5D** y **3D**).
 
 ---
@@ -61,14 +62,14 @@ La edición móvil es **100 % independiente y offline** (no depende de estar en 
 Tanto en Windows como en Android, **tus actividades, jornadas, configuraciones, sonidos y recordatorios están separados de los binarios de la aplicación**, por lo que nunca se borran al actualizar:
 
 ### Actualizar en PC Windows
-1. Descarga el nuevo [`Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe`](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest/download/Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe) desde [Releases](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest).
-2. Ejecútalo directamente **sin desinstalar la versión anterior**:
-   - El instalador cierra automáticamente cualquier instancia abierta de `ControlTiempos.exe`, reemplaza los ejecutables en `%LOCALAPPDATA%\Programs\ControlTiempos` y al abrir aplica automáticamente las migraciones pendientes sobre tu base de datos en `%LOCALAPPDATA%\ControlTiempos\control_tiempos.db`.
-3. *(Opcional recomendado)* Antes de actualizar puedes generar un respaldo manual desde **Configuración → Copias de seguridad → Crear copia ahora**.
+1. **Desde la propia app (recomendado desde `v1.4.0`):** ve a **Configuración → Seguridad y Copias → Buscar actualizaciones** (o pulsa el botón verde **"Actualizar a vX.Y.Z"** en la barra lateral cuando haya una nueva versión). La app descargará el instalador oficial, validará su firma `SHA-256` y lo abrirá automáticamente.
+2. **Manualmente:** descarga el nuevo [`Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe`](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest/download/Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe) desde [Releases](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest) y ejecútalo directamente **sin desinstalar la versión anterior**:
+   - El instalador cierra cualquier instancia abierta de `ControlTiempos.exe`, reemplaza los ejecutables en `%LOCALAPPDATA%\Programs\ControlTiempos` y aplica automáticamente las migraciones pendientes sobre `%LOCALAPPDATA%\ControlTiempos\control_tiempos.db`.
+3. *(Opcional recomendado)* Antes de actualizar puedes generar un respaldo manual desde **Configuración → Copias de seguridad**.
 
 ### Actualizar en Android
-1. Descarga el nuevo [`Control_de_Tiempos_Gente_Util_Android_Universal.apk`](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest/download/Control_de_Tiempos_Gente_Util_Android_Universal.apk).
-2. Ábrelo y pulsa **"Actualizar"** (no desinstales la app previa para conservar tus datos locales; también puedes exportar un respaldo JSON en **Configuración → Copias de seguridad JSON**).
+1. En la app móvil ve a **Configuración → Buscar actualización** (o descarga directamente el nuevo [`Control_de_Tiempos_Gente_Util_Android_Universal.apk`](https://github.com/Nano5402/APP-CONTROL-DE-TIEMPOS/releases/latest/download/Control_de_Tiempos_Gente_Util_Android_Universal.apk)).
+2. Ábrelo y pulsa **"Actualizar"** (no desinstales la app previa para conservar tus datos locales; también puedes exportar o fusionar respaldos `.json` universales con tu PC en **Configuración**).
    - *Nota:* Todos los APKs oficiales se firman con el mismo certificado `genteutil-release.keystore` (`v1 + v2 + v3`), lo que permite instalar actualizaciones encima sin conflictos de firma.
 
 ### Desinstalación en PC Windows

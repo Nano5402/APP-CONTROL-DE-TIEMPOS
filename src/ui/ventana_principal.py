@@ -4,8 +4,9 @@ personalizables (desactivados por defecto) y sincronización con el mini-widget 
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, QTimer
-from PySide6.QtGui import QKeySequence, QMouseEvent, QPixmap, QShortcut
+from PySide6.QtCore import QPoint, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QDesktopServices, QKeySequence, QMouseEvent, QPixmap, QShortcut
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -13,11 +14,14 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
+    QProgressDialog,
     QPushButton,
     QScrollArea,
     QSizeGrip,
     QSizePolicy,
     QStackedWidget,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -34,7 +38,12 @@ from ui.iconos import configurar_boton, obtener_icono
 from ui.mascota_widget import MascotaWidget
 from ui.mini_widget import MiniWidgetCronometro, formatear_reloj_hms
 from ui.pantallas.pantalla_hoy import PantallaHoy
+from ui.sonido import reproducir_tono_aviso
 from ui.temas import TEMAS, generar_qss
+from services.detector_inactividad import (
+    MonitorRegresoInactividad,
+    descontar_ausencia_como_pausa,
+)
 
 if TYPE_CHECKING:
     from ui.pantallas.pantalla_cierre import PantallaCierre
@@ -46,6 +55,40 @@ if TYPE_CHECKING:
     from ui.pantallas.pantalla_planear import PantallaPlanear
     from ui.pantallas.pantalla_recordatorios import PantallaRecordatorios
     from ui.pantallas.pantalla_reportes import PantallaReportes
+
+
+class _HiloChequeoUpdate(QThread):
+    resultado = Signal(object, str)
+
+    def run(self) -> None:
+        try:
+            from services.actualizador import consultar_ultima_version_github
+
+            info = consultar_ultima_version_github(timeout=8.0)
+            self.resultado.emit(info, "")
+        except Exception as exc:
+            self.resultado.emit(None, str(exc))
+
+
+class _HiloDescargaUpdate(QThread):
+    progreso = Signal(int, str)
+    completado = Signal(str, str)
+
+    def __init__(self, info, parent=None) -> None:
+        super().__init__(parent)
+        self.info = info
+
+    def run(self) -> None:
+        try:
+            from services.actualizador import descargar_instalador_actualizacion
+
+            ruta = descargar_instalador_actualizacion(
+                self.info,
+                al_progreso=lambda p, m: self.progreso.emit(p, m),
+            )
+            self.completado.emit(str(ruta), "")
+        except Exception as exc:
+            self.completado.emit("", str(exc))
 
 
 class BarraTituloSuperior(QFrame):
@@ -237,6 +280,16 @@ class VentanaPrincipal(QMainWindow):
         self.lbl_estado_sidebar.setWordWrap(True)
         col_nav.addWidget(self.lbl_estado_sidebar)
 
+        # Botón discreto de nueva versión disponible (oculto mientras esté al día)
+        self.btn_update_disponible = QPushButton("  Nueva versión disponible", sidebar)
+        self.btn_update_disponible.setProperty("rol", "exito")
+        self.btn_update_disponible.setProperty("compact", True)
+        self.btn_update_disponible.setCursor(Qt.CursorShape.PointingHandCursor)
+        configurar_boton(self.btn_update_disponible, "sparkles", color="#FFFFFF", tamano=14)
+        self.btn_update_disponible.setVisible(False)
+        self.btn_update_disponible.clicked.connect(self._mostrar_oferta_actualizacion)
+        col_nav.addWidget(self.btn_update_disponible)
+
         self.grupo_nav = QButtonGroup(self)
         self.grupo_nav.setExclusive(True)
 
@@ -275,7 +328,7 @@ class VentanaPrincipal(QMainWindow):
         col_btns.addWidget(lbl_sec_an)
 
         self.btn_nav_historial = self._crear_boton_nav("Historial", 4, "archive", cont_nav_btns)
-        self.btn_nav_reportes = self._crear_boton_nav("Reportes PDF", 5, "file-text", cont_nav_btns)
+        self.btn_nav_reportes = self._crear_boton_nav("Reportes PDF / Excel", 5, "file-text", cont_nav_btns)
         self.btn_nav_estadisticas = self._crear_boton_nav("Estadísticas", 6, "bar-chart", cont_nav_btns)
         for b in (
             self.btn_nav_historial,
@@ -321,6 +374,12 @@ class VentanaPrincipal(QMainWindow):
         self._pantalla_hoy = PantallaHoy(
             bd, al_cambiar_estado=self._sincronizar_vistas, parent=self.paginas
         )
+        self._pantalla_hoy.al_evento_pomodoro = self._al_evento_pomodoro
+        self._monitor_inactividad = MonitorRegresoInactividad()
+        self._dialogo_inactividad_abierto = False
+        self._info_update_pendiente = None
+        self._hilo_update: _HiloChequeoUpdate | None = None
+        self._hilo_descarga: _HiloDescargaUpdate | None = None
         self._pantalla_planear: PantallaPlanear | None = None
         self._pantalla_extra: PantallaExtra | None = None
         self._pantalla_cierre: PantallaCierre | None = None
@@ -372,6 +431,7 @@ class VentanaPrincipal(QMainWindow):
         # Aplicar el tema, resolución y preferencias gráficas guardadas por el usuario
         self.aplicar_graficos()
         self._tick_reloj()
+        self._programar_chequeo_automatico_github()
 
     def _crear_boton_nav(
         self, texto: str, indice: int, icono_nombre: str, parent: QWidget
@@ -777,6 +837,212 @@ class VentanaPrincipal(QMainWindow):
         self._ticks_contador_badge = (getattr(self, "_ticks_contador_badge", 0) + 1) % 10
         if self._ticks_contador_badge == 1:
             self.actualizar_badge_recordatorios()
+
+        # Avance de bloque de enfoque Pomodoro (si el usuario lo activó)
+        self.pantalla_hoy.tick_pomodoro()
+
+        # Evaluación cada 5 segundos del detector de inactividad de Windows
+        if self._ticks_contador_badge in (2, 7):
+            self._evaluar_regreso_inactividad(bool(nombre))
+
+    def _al_evento_pomodoro(self, evento: str) -> None:
+        """Celebra con Utilín y avisa sonoramente al completar un bloque Pomodoro."""
+        with self.bd.sesion() as s:
+            cfg = RepoConfiguracion(s)
+            sonido_on = cfg.obtener_bool("aviso.sonido", True)
+            volumen = cfg.obtener_int("aviso.volumen", 70)
+        reproducir_tono_aviso(
+            habilitado=sonido_on,
+            tono="campana" if evento == "fin_enfoque" else "brisa",
+            volumen=volumen,
+        )
+        if evento == "fin_enfoque":
+            msg = "¡Bloque de enfoque completado! Tómate unos minutos de descanso activo y estira los hombros."
+            emote = "star"
+        else:
+            msg = "¡Descanso terminado! Lista tu mente para el siguiente bloque de enfoque."
+            emote = "sparkle"
+
+        if hasattr(self, "mascota_widget") and self.mascota_widget:
+            self.mascota_widget.lbl_mascota.despertar()
+            self.mascota_widget.lbl_mascota.activar_saltito()
+            self.mascota_widget.lbl_mascota.agregar_emote(emote)
+            if not self.mascota_widget.globo._modo_chat:
+                self.mascota_widget.globo.mostrar_respuesta_ia(msg)
+                QTimer.singleShot(10_000, self.mascota_widget._auto_cerrar_bark)
+
+        if self.icono_bandeja is not None and self.icono_bandeja.isSystemTrayAvailable():
+            self.icono_bandeja.showMessage(
+                "Bloque Pomodoro · Control de Tiempos",
+                msg,
+                QSystemTrayIcon.MessageIcon.Information,
+                6000,
+            )
+
+    def _evaluar_regreso_inactividad(self, hay_actividad: bool) -> None:
+        import os as _os
+
+        if self._dialogo_inactividad_abierto or _os.environ.get("PYTEST_CURRENT_TEST"):
+            return
+        es_offscreen = (
+            QApplication.instance() is not None
+            and QApplication.platformName().lower() == "offscreen"
+        )
+        if es_offscreen:
+            return
+        try:
+            with self.bd.sesion() as s:
+                cfg = RepoConfiguracion(s)
+                hab = cfg.obtener_bool("inactividad.habilitado", True)
+                umbral = cfg.obtener_int("inactividad.umbral_min", 15)
+        except Exception:
+            return
+
+        ev = self._monitor_inactividad.evaluar_tick(
+            hay_actividad_activa=hay_actividad,
+            habilitado=hab,
+            umbral_minutos=umbral,
+        )
+        if ev is None:
+            return
+
+        self._dialogo_inactividad_abierto = True
+        try:
+            resp = QMessageBox.question(
+                self,
+                "Ausencia detectada en el equipo",
+                f"Estuviste sin usar teclado ni ratón durante aproximadamente {ev.minutos_ausente} min "
+                "mientras el cronómetro seguía activo.\n\n"
+                "¿Deseas DESCONTAR ese tiempo registrándolo como Pausa y continuar ahora?\n"
+                "(Elige «No» si estabas en reunión o llamada para conservar todo el tiempo en la actividad).",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if resp == QMessageBox.StandardButton.Yes:
+                from services.cronometro import ServicioCronometro
+
+                with self.bd.sesion() as s:
+                    activa = ServicioCronometro(s).actividad_en_curso()
+                    if activa is not None:
+                        descontar_ausencia_como_pausa(
+                            s,
+                            activa,
+                            minutos_ausente=ev.minutos_ausente,
+                            reanudar_actividad=True,
+                        )
+                self.pantalla_hoy.refrescar()
+        finally:
+            self._dialogo_inactividad_abierto = False
+
+    def _programar_chequeo_automatico_github(self) -> None:
+        import os as _os
+
+        if _os.environ.get("PYTEST_CURRENT_TEST") or _os.environ.get(rutas.ENV_DATA_DIR):
+            return
+        es_offscreen = (
+            QApplication.instance() is not None
+            and QApplication.platformName().lower() == "offscreen"
+        )
+        if es_offscreen:
+            return
+        QTimer.singleShot(4500, lambda: self.verificar_actualizaciones_github(manual=False))
+
+    def verificar_actualizaciones_github(self, *, manual: bool = False) -> None:
+        if self._hilo_update is not None and self._hilo_update.isRunning():
+            return
+        self._hilo_update = _HiloChequeoUpdate(self)
+        self._hilo_update.resultado.connect(
+            lambda info, err, m=manual: self._al_resultado_update_github(info, err, m)
+        )
+        self._hilo_update.start()
+
+    def _al_resultado_update_github(self, info, error: str, manual: bool) -> None:
+        if error or info is None:
+            if manual:
+                QMessageBox.warning(
+                    self,
+                    "No se pudo consultar GitHub",
+                    "No fue posible verificar actualizaciones en este momento "
+                    "(revisa tu conexión a internet).\n\n"
+                    f"Detalle: {error}",
+                )
+            return
+
+        if info.hay_actualizacion:
+            self._info_update_pendiente = info
+            self.btn_update_disponible.setText(f"  Actualizar a {info.tag_name}")
+            self.btn_update_disponible.setVisible(True)
+            if manual:
+                self._mostrar_oferta_actualizacion()
+        elif manual:
+            QMessageBox.information(
+                self,
+                "Aplicación actualizada",
+                f"Ya tienes instalada la versión más reciente disponible ({rutas.VERSION}).",
+            )
+
+    def _mostrar_oferta_actualizacion(self) -> None:
+        info = self._info_update_pendiente
+        if info is None:
+            return
+        tam_txt = (
+            f" ({info.tamano_bytes / (1024 * 1024):.1f} MB)"
+            if info.tamano_bytes > 0
+            else ""
+        )
+        resp = QMessageBox.question(
+            self,
+            f"Nueva versión {info.tag_name} disponible",
+            f"Hay una nueva versión publicada en GitHub Releases: {info.tag_name} "
+            f"(versión instalada: v{info.version_local}).\n\n"
+            f"¿Deseas descargar e instalar automáticamente el instalador oficial{tam_txt}?\n"
+            "Tus actividades, recordatorios y configuraciones se conservarán intactos.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if resp != QMessageBox.StandardButton.Yes:
+            return
+
+        if not info.url_instalador_pc:
+            QDesktopServices.openUrl(QUrl(info.html_url))
+            return
+
+        dlg = QProgressDialog(
+            "Preparando descarga desde GitHub Releases...",
+            "",
+            0,
+            100,
+            self,
+        )
+        dlg.setWindowTitle(f"Actualizando a {info.tag_name}")
+        dlg.setCancelButton(None)
+        dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setValue(1)
+
+        self._hilo_descarga = _HiloDescargaUpdate(info, self)
+        self._hilo_descarga.progreso.connect(
+            lambda pct, msg, d=dlg: (d.setValue(pct), d.setLabelText(msg))
+        )
+        self._hilo_descarga.completado.connect(
+            lambda ruta_s, err, d=dlg: self._al_terminar_descarga_update(ruta_s, err, d)
+        )
+        self._hilo_descarga.start()
+
+    def _al_terminar_descarga_update(
+        self, ruta_str: str, error: str, dlg: QProgressDialog
+    ) -> None:
+        dlg.close()
+        if error or not ruta_str:
+            QMessageBox.warning(
+                self,
+                "Error al descargar actualización",
+                f"No se pudo descargar o verificar el instalador:\n{error}",
+            )
+            return
+        from pathlib import Path
+        from services.actualizador import lanzar_instalador_actualizacion
+
+        lanzar_instalador_actualizacion(Path(ruta_str), silencioso=False)
+        self.cerrar_definitivo()
 
     def _sincronizar_vistas(self) -> None:
         self._tick_reloj()

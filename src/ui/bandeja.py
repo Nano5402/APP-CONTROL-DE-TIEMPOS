@@ -426,17 +426,28 @@ class CoordinadorRecordatoriosUI(QObject):
     ) -> None:
         if accion == DialogoAlertaRecordatorio.ACCION_ENTENDIDO:
             return
+        iniciar_hoy = False
         with self.bd.sesion() as s:
             srv = ServicioRecordatoriosProgramados(s)
             if accion == DialogoAlertaRecordatorio.ACCION_COMPLETAR:
                 srv.marcar_completado(recordatorio_id, True)
             elif accion == DialogoAlertaRecordatorio.ACCION_POSPONER:
                 srv.posponer(recordatorio_id, minutos=max(1, int(minutos)))
+            elif accion == DialogoAlertaRecordatorio.ACCION_CRONOMETRO:
+                srv.convertir_en_actividad_en_curso(recordatorio_id)
+                iniciar_hoy = True
         pantalla_rec = getattr(self.ventana, "_pantalla_recordatorios", None)
         if pantalla_rec is not None and hasattr(pantalla_rec, "refrescar"):
             pantalla_rec.refrescar()
         if hasattr(self.ventana, "actualizar_badge_recordatorios"):
             self.ventana.actualizar_badge_recordatorios()
+        if iniciar_hoy and self.ventana is not None:
+            if hasattr(self.ventana, "pantalla_hoy"):
+                self.ventana.pantalla_hoy.refrescar()
+            if hasattr(self.ventana, "navegar_a_pantalla"):
+                self.ventana.navegar_a_pantalla("hoy")
+            if hasattr(self.ventana, "_tick_reloj"):
+                self.ventana._tick_reloj()
 
     def _mostrar_dialogo_continuidad(
         self, aviso: AvisoRecordatorio, *, mostrar_tray_si_ocupado: bool = True

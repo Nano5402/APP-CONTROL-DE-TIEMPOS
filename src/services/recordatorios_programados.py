@@ -1,15 +1,19 @@
-"""Servicio de Recordatorios Programados por fecha, hora y prioridad (Alta, Media, Baja).
+"""Servicio de Recordatorios Programados por fecha, hora, prioridad y recurrencia inteligente.
 
-Integra de forma nativa todas las funcionalidades de ``app_recordatorios``:
+Integra de forma nativa todas las funcionalidades de ``app_recordatorios`` y las amplía en v1.4.0:
 - Alta, edición (con rearme automático de ``notificado=False``), completado y eliminación.
+- Recurrencia automática: ``ninguna`` (una sola vez), ``diaria``, ``laborales`` (Lun–Vie),
+  ``semanal`` (uno o varios días de la semana) y ``mensual`` (mismo día del mes con ajuste de fin de mes).
+- Al completar un recordatorio recurrente, avanza automáticamente a la siguiente fecha/hora futura
+  y rearma la alarma sin perderlo.
+- Conversión directa en 1 clic de cualquier recordatorio en una **Actividad con cronómetro en curso**.
 - Detección de recordatorios vencidos y cálculo de estado atrasado (> 5 minutos).
-- Posposición rápida (snooze) y métricas ejecutivas (KPIs).
-- Importación transparente y sin duplicados desde el archivo ``recordatorios.db``
-  de la aplicación independiente anterior.
+- Posposición rápida (snooze), métricas ejecutivas (KPIs) e importación desde ``recordatorios.db``.
 """
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -18,8 +22,8 @@ import sqlite3
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from data.enums import PrioridadRecordatorio
-from data.models import RecordatorioProgramado
+from data.enums import Prioridad, PrioridadRecordatorio, RecurrenciaRecordatorio
+from data.models import Actividad, RecordatorioProgramado
 from data.tiempo import ahora
 
 SEGUNDOS_UMBRAL_ATRASO = 300  # > 5 minutos tarde se marca como ATRASADO
@@ -36,6 +40,17 @@ _ETIQUETA_PRIORIDAD: dict[str, str] = {
     PrioridadRecordatorio.BAJA.value: "Baja",
 }
 
+_MAPA_RECURRENCIA: dict[str, str] = {
+    "ninguna": RecurrenciaRecordatorio.NINGUNA.value,
+    "una_vez": RecurrenciaRecordatorio.NINGUNA.value,
+    "diaria": RecurrenciaRecordatorio.DIARIA.value,
+    "laborales": RecurrenciaRecordatorio.LABORALES.value,
+    "semanal": RecurrenciaRecordatorio.SEMANAL.value,
+    "mensual": RecurrenciaRecordatorio.MENSUAL.value,
+}
+
+_NOMBRES_DIAS_CORTOS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+
 
 def normalizar_prioridad(valor: str | None) -> str:
     """Convierte 'Alta'/'Media'/'Baja' (o minúsculas) al valor canónico del enum."""
@@ -49,6 +64,115 @@ def etiqueta_prioridad(valor: str | None) -> str:
     """Devuelve la etiqueta legible ('Alta', 'Media', 'Baja')."""
     canon = normalizar_prioridad(valor)
     return _ETIQUETA_PRIORIDAD.get(canon, "Alta")
+
+
+def normalizar_recurrencia(valor: str | None) -> str:
+    """Convierte cualquier código de recurrencia al valor canónico del enum."""
+    if not valor:
+        return RecurrenciaRecordatorio.NINGUNA.value
+    limpio = valor.strip().lower()
+    return _MAPA_RECURRENCIA.get(limpio, RecurrenciaRecordatorio.NINGUNA.value)
+
+
+def normalizar_dias_semana(dias: str | list[int] | None, fecha_base: datetime | None = None) -> str | None:
+    """Normaliza una cadena o lista de días ``0..6`` (0=Lunes..6=Domingo) a formato ``'0,2,4'``."""
+    nums: set[int] = set()
+    if isinstance(dias, str):
+        for parte in dias.split(","):
+            p = parte.strip()
+            if p.isdigit():
+                n = int(p)
+                if 0 <= n <= 6:
+                    nums.add(n)
+    elif isinstance(dias, (list, tuple, set)):
+        for item in dias:
+            try:
+                n = int(item)
+                if 0 <= n <= 6:
+                    nums.add(n)
+            except (TypeError, ValueError):
+                continue
+    if not nums and fecha_base is not None:
+        nums.add(fecha_base.weekday())
+    return ",".join(str(x) for x in sorted(nums)) if nums else None
+
+
+def etiqueta_recurrencia(recurrencia: str | None, dias_semana: str | None = None) -> str:
+    """Devuelve una descripción amigable de la frecuencia del recordatorio."""
+    rec = normalizar_recurrencia(recurrencia)
+    if rec == RecurrenciaRecordatorio.DIARIA.value:
+        return "Repite todos los días"
+    if rec == RecurrenciaRecordatorio.LABORALES.value:
+        return "Repite Lun a Vie"
+    if rec == RecurrenciaRecordatorio.SEMANAL.value:
+        norm = normalizar_dias_semana(dias_semana)
+        if norm:
+            nombres = [_NOMBRES_DIAS_CORTOS[int(x)] for x in norm.split(",")]
+            return f"Semanal ({', '.join(nombres)})"
+        return "Repite cada semana"
+    if rec == RecurrenciaRecordatorio.MENSUAL.value:
+        return "Repite cada mes"
+    return "Una sola vez"
+
+
+def calcular_siguiente_ocurrencia(
+    fecha_programada: datetime,
+    recurrencia: str | None,
+    dias_semana: str | None = None,
+    *,
+    referencia: datetime | None = None,
+) -> datetime | None:
+    """Calcula la próxima ocurrencia estrictamente posterior a ``max(fecha_programada, referencia)``."""
+    rec = normalizar_recurrencia(recurrencia)
+    if rec == RecurrenciaRecordatorio.NINGUNA.value:
+        return None
+
+    ref = (referencia or ahora()).replace(microsecond=0)
+    hora_obj = fecha_programada.time().replace(second=0, microsecond=0)
+    piso = max(fecha_programada.replace(microsecond=0), ref)
+
+    if rec == RecurrenciaRecordatorio.DIARIA.value:
+        cand = datetime.combine(fecha_programada.date() + timedelta(days=1), hora_obj)
+        if cand <= piso:
+            cand = datetime.combine(piso.date(), hora_obj)
+            if cand <= piso:
+                cand += timedelta(days=1)
+        return cand
+
+    if rec == RecurrenciaRecordatorio.LABORALES.value:
+        dia = max(fecha_programada.date() + timedelta(days=1), piso.date())
+        for _ in range(14):
+            cand = datetime.combine(dia, hora_obj)
+            if dia.weekday() < 5 and cand > piso:
+                return cand
+            dia += timedelta(days=1)
+        return datetime.combine(dia, hora_obj)
+
+    if rec == RecurrenciaRecordatorio.SEMANAL.value:
+        norm = normalizar_dias_semana(dias_semana, fecha_programada)
+        permitidos = {int(x) for x in norm.split(",")} if norm else {fecha_programada.weekday()}
+        dia = max(fecha_programada.date() + timedelta(days=1), piso.date())
+        for _ in range(15):
+            cand = datetime.combine(dia, hora_obj)
+            if dia.weekday() in permitidos and cand > piso:
+                return cand
+            dia += timedelta(days=1)
+        return datetime.combine(fecha_programada.date() + timedelta(days=7), hora_obj)
+
+    if rec == RecurrenciaRecordatorio.MENSUAL.value:
+        dia_deseado = fecha_programada.day
+        y, m = fecha_programada.year, fecha_programada.month
+        for _ in range(240):
+            m += 1
+            if m > 12:
+                m = 1
+                y += 1
+            ultimo_dia = calendar.monthrange(y, m)[1]
+            cand = datetime.combine(date(y, m, min(dia_deseado, ultimo_dia)), hora_obj)
+            if cand > piso:
+                return cand
+
+    return None
 
 
 def formatear_hora_12h(momento: datetime) -> str:
@@ -145,6 +269,8 @@ class AlertaRecordatorioProgramado:
     atrasado: bool
     encabezado: str
     mensaje: str
+    recurrencia: str = "ninguna"
+    etiqueta_recurrencia: str = "Una sola vez"
 
 
 def construir_alerta_recordatorio(
@@ -155,6 +281,8 @@ def construir_alerta_recordatorio(
     """Construye el encabezado y mensaje exactos (incluyendo detección de ATRASADO > 5 min)."""
     ref = momento_actual or ahora()
     etiq = etiqueta_prioridad(rec.prioridad)
+    rec_canon = normalizar_recurrencia(getattr(rec, "recurrencia", None))
+    rec_etiq = etiqueta_recurrencia(rec_canon, getattr(rec, "dias_semana", None))
     base_msg = (rec.descripcion or "").strip() or "Tienes un recordatorio pendiente."
 
     segundos_atraso = (ref - rec.fecha_hora).total_seconds()
@@ -177,11 +305,13 @@ def construir_alerta_recordatorio(
         atrasado=es_atrasado,
         encabezado=encabezado,
         mensaje=mensaje,
+        recurrencia=rec_canon,
+        etiqueta_recurrencia=rec_etiq,
     )
 
 
 class ServicioRecordatoriosProgramados:
-    """Gestión CRUD, consultas de vencimientos e importación de recordatorios."""
+    """Gestión CRUD, recurrencias, conversión a actividad e importación de recordatorios."""
 
     def __init__(self, sesion: Session) -> None:
         self.s = sesion
@@ -192,6 +322,9 @@ class ServicioRecordatoriosProgramados:
         fecha_hora: datetime,
         prioridad: str = PrioridadRecordatorio.ALTA.value,
         descripcion: str | None = None,
+        *,
+        recurrencia: str = RecurrenciaRecordatorio.NINGUNA.value,
+        dias_semana: str | list[int] | None = None,
     ) -> RecordatorioProgramado:
         titulo_limpio = (titulo or "").strip()
         if not titulo_limpio:
@@ -199,11 +332,20 @@ class ServicioRecordatoriosProgramados:
 
         desc_limpia = (descripcion or "").strip() or None
         fh_normalizada = fecha_hora.replace(microsecond=0)
+        rec_canon = normalizar_recurrencia(recurrencia)
+        dias_norm = (
+            normalizar_dias_semana(dias_semana, fh_normalizada)
+            if rec_canon == RecurrenciaRecordatorio.SEMANAL.value
+            else None
+        )
+
         rec = RecordatorioProgramado(
             titulo=titulo_limpio,
             descripcion=desc_limpia,
             fecha_hora=fh_normalizada,
             prioridad=normalizar_prioridad(prioridad),
+            recurrencia=rec_canon,
+            dias_semana=dias_norm,
             completado=False,
             notificado=False,
         )
@@ -219,6 +361,8 @@ class ServicioRecordatoriosProgramados:
         fecha_hora: datetime,
         prioridad: str,
         descripcion: str | None = None,
+        recurrencia: str | None = None,
+        dias_semana: str | list[int] | None = None,
     ) -> RecordatorioProgramado:
         rec = self.s.get(RecordatorioProgramado, recordatorio_id)
         if rec is None:
@@ -228,10 +372,19 @@ class ServicioRecordatoriosProgramados:
         if not titulo_limpio:
             raise ValueError("El título es obligatorio.")
 
+        fh_norm = fecha_hora.replace(microsecond=0)
         rec.titulo = titulo_limpio
         rec.descripcion = (descripcion or "").strip() or None
-        rec.fecha_hora = fecha_hora.replace(microsecond=0)
+        rec.fecha_hora = fh_norm
         rec.prioridad = normalizar_prioridad(prioridad)
+        if recurrencia is not None:
+            rec_canon = normalizar_recurrencia(recurrencia)
+            rec.recurrencia = rec_canon
+            rec.dias_semana = (
+                normalizar_dias_semana(dias_semana, fh_norm)
+                if rec_canon == RecurrenciaRecordatorio.SEMANAL.value
+                else None
+            )
         # Al editar se rearma la notificación para que vuelva a avisar en la nueva fecha/hora
         rec.notificado = False
         self.s.flush()
@@ -246,17 +399,84 @@ class ServicioRecordatoriosProgramados:
         return True
 
     def marcar_completado(
-        self, recordatorio_id: int, completado: bool = True
+        self,
+        recordatorio_id: int,
+        completado: bool = True,
+        *,
+        referencia: datetime | None = None,
     ) -> RecordatorioProgramado | None:
+        """Marca un recordatorio como completado; si es recurrente, lo avanza a su próxima ocurrencia."""
         rec = self.s.get(RecordatorioProgramado, recordatorio_id)
         if rec is None:
             return None
-        rec.completado = bool(completado)
-        # Si se reabre un recordatorio cuya hora aún es futura, rearmar automáticamente su aviso
-        if not rec.completado and rec.fecha_hora > ahora():
-            rec.notificado = False
+        ref = referencia or ahora()
+
+        if completado:
+            rec_canon = normalizar_recurrencia(rec.recurrencia)
+            if rec_canon != RecurrenciaRecordatorio.NINGUNA.value:
+                siguiente = calcular_siguiente_ocurrencia(
+                    rec.fecha_hora,
+                    rec_canon,
+                    rec.dias_semana,
+                    referencia=ref,
+                )
+                if siguiente is not None:
+                    rec.fecha_hora = siguiente
+                    rec.completado = False
+                    rec.notificado = False
+                    self.s.flush()
+                    return rec
+            rec.completado = True
+        else:
+            rec.completado = False
+            if rec.fecha_hora > ref:
+                rec.notificado = False
+
         self.s.flush()
         return rec
+
+    def convertir_en_actividad_en_curso(
+        self,
+        recordatorio_id: int,
+        *,
+        momento: datetime | None = None,
+    ) -> Actividad:
+        """Convierte el recordatorio en una actividad de hoy, inicia el cronómetro y lo marca atendido."""
+        from services.actividades import ServicioActividades
+        from services.cronometro import AccionSobreActiva, ServicioCronometro
+
+        rec = self.s.get(RecordatorioProgramado, recordatorio_id)
+        if rec is None:
+            raise LookupError(f"No existe el recordatorio con id={recordatorio_id}.")
+
+        instante = momento or ahora()
+        mapa_prio = {
+            PrioridadRecordatorio.ALTA.value: Prioridad.MAXIMA,
+            PrioridadRecordatorio.MEDIA.value: Prioridad.NORMAL,
+            PrioridadRecordatorio.BAJA.value: Prioridad.MINIMA,
+        }
+        prio_act = mapa_prio.get(normalizar_prioridad(rec.prioridad), Prioridad.NORMAL)
+
+        srv_act = ServicioActividades(self.s)
+        cron = ServicioCronometro(self.s)
+
+        act = srv_act.crear_no_planeada(
+            rec.titulo,
+            descripcion=(rec.descripcion or "").strip() or None,
+            momento=instante,
+        )
+        act.prioridad = prio_act.value
+        if rec.descripcion and rec.descripcion.strip():
+            act.notas = rec.descripcion.strip()
+        self.s.flush()
+
+        cron.iniciar(
+            act,
+            accion_sobre_activa=AccionSobreActiva.DETENER,
+            momento=instante,
+        )
+        self.marcar_completado(rec.id, True, referencia=instante)
+        return act
 
     def marcar_notificado(
         self, recordatorio_id: int, notificado: bool = True
@@ -315,6 +535,10 @@ class ServicioRecordatoriosProgramados:
                 RecordatorioProgramado.fecha_hora >= ini_hoy,
                 RecordatorioProgramado.fecha_hora <= fin_hoy,
             )
+        elif est == "recurrentes":
+            stmt = stmt.where(
+                RecordatorioProgramado.recurrencia != RecurrenciaRecordatorio.NINGUNA.value
+            )
         elif est == "completados":
             stmt = stmt.where(RecordatorioProgramado.completado.is_(True))
 
@@ -372,7 +596,14 @@ class ServicioRecordatoriosProgramados:
         completados = [r for r in todos if r.completado]
         para_hoy = [r for r in pendientes if r.fecha_hora.date() == hoy]
         alta_pend = [
-            r for r in pendientes if normalizar_prioridad(r.prioridad) == PrioridadRecordatorio.ALTA.value
+            r
+            for r in pendientes
+            if normalizar_prioridad(r.prioridad) == PrioridadRecordatorio.ALTA.value
+        ]
+        recurrentes = [
+            r
+            for r in todos
+            if normalizar_recurrencia(r.recurrencia) != RecurrenciaRecordatorio.NINGUNA.value
         ]
         vencidos = [r for r in pendientes if r.fecha_hora < ref]
         return {
@@ -380,6 +611,7 @@ class ServicioRecordatoriosProgramados:
             "pendientes": len(pendientes),
             "para_hoy": len(para_hoy),
             "alta_pendientes": len(alta_pend),
+            "recurrentes": len(recurrentes),
             "completados": len(completados),
             "vencidos": len(vencidos),
         }
@@ -431,6 +663,7 @@ class ServicioRecordatoriosProgramados:
                     descripcion=(fila["descripcion"] or "").strip() or None,
                     fecha_hora=fh,
                     prioridad=normalizar_prioridad(fila["prioridad"]),
+                    recurrencia=RecurrenciaRecordatorio.NINGUNA.value,
                     completado=bool(fila["completado"]),
                     notificado=bool(fila["notificado"]),
                 )

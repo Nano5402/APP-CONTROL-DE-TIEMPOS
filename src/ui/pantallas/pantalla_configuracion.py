@@ -571,11 +571,24 @@ class PantallaConfiguracion(QWidget):
         fila_hor_avisos.addWidget(self.chk_aviso_salida)
         fila_hor_avisos.addStretch()
 
+        fila_idle = QHBoxLayout()
+        self.chk_detectar_inactividad = QCheckBox(
+            "Detectar ausencia con cronómetro activo tras:", card_rec
+        )
+        self.spin_umbral_inactividad = QSpinBox(card_rec)
+        self.spin_umbral_inactividad.setRange(3, 180)
+        self.spin_umbral_inactividad.setValue(15)
+        self.spin_umbral_inactividad.setSuffix(" min sin mouse/teclado")
+        fila_idle.addWidget(self.chk_detectar_inactividad)
+        fila_idle.addWidget(self.spin_umbral_inactividad)
+        fila_idle.addStretch()
+
         form_rec.addRow("Cómo mostrar las notificaciones:", self.combo_estilo_aviso)
         form_rec.addRow("Preguntar «¿Sigues con...?» cada:", self.spin_rec_cont)
         form_rec.addRow("Repetir aviso si no respondes cada:", self.spin_rec_rep)
         form_rec.addRow("Sin actividad tras:", self.spin_rec_inact)
         form_rec.addRow("Recordatorios de horario:", fila_hor_avisos)
+        form_rec.addRow("Detector de ausencia PC:", fila_idle)
         col.addWidget(card_rec)
 
         card_prod = QFrame(pag)
@@ -786,6 +799,47 @@ class PantallaConfiguracion(QWidget):
         col_bak.addLayout(fila_bak)
         col.addWidget(card_bak)
 
+        # Puente JSON Universal (PC <-> Teléfono Android) + Actualizador automático GitHub
+        card_json = QFrame(pag)
+        card_json.setProperty("card", True)
+        col_json = QVBoxLayout(card_json)
+        col_json.setSpacing(10)
+        col_json.addWidget(QLabel("<b>Intercambio Universal con Teléfono (JSON) y Actualizaciones</b>"))
+        lbl_json_ayuda = QLabel(
+            "Exporta o importa un archivo .json universal compatible con la app móvil independiente "
+            "(sin necesidad de estar en la misma red Wi-Fi) o busca nuevas versiones en GitHub Releases.",
+            card_json,
+        )
+        lbl_json_ayuda.setObjectName("subtitulo")
+        lbl_json_ayuda.setWordWrap(True)
+        col_json.addWidget(lbl_json_ayuda)
+
+        fila_json = QHBoxLayout()
+        self.btn_exportar_json = QPushButton("  Exportar JSON universal", card_json)
+        self.btn_exportar_json.setProperty("rol", "secundario")
+        self.btn_exportar_json.setProperty("compact", True)
+        configurar_boton(self.btn_exportar_json, "share", color="#0F172A")
+        self.btn_exportar_json.clicked.connect(self.accion_exportar_json_universal)
+
+        self.btn_importar_json = QPushButton("  Importar JSON (Teléfono / PC)", card_json)
+        self.btn_importar_json.setProperty("rol", "secundario")
+        self.btn_importar_json.setProperty("compact", True)
+        configurar_boton(self.btn_importar_json, "folder-open", color="#0F172A")
+        self.btn_importar_json.clicked.connect(self.accion_importar_json_universal)
+
+        self.btn_buscar_actualizacion = QPushButton("  Buscar actualizaciones", card_json)
+        self.btn_buscar_actualizacion.setProperty("rol", "exito")
+        self.btn_buscar_actualizacion.setProperty("compact", True)
+        configurar_boton(self.btn_buscar_actualizacion, "refresh-cw", color="#FFFFFF")
+        self.btn_buscar_actualizacion.clicked.connect(self.accion_buscar_actualizacion)
+
+        for bj in (self.btn_exportar_json, self.btn_importar_json, self.btn_buscar_actualizacion):
+            bj.setCursor(Qt.CursorShape.PointingHandCursor)
+            fila_json.addWidget(bj)
+        fila_json.addStretch()
+        col_json.addLayout(fila_json)
+        col.addWidget(card_json)
+
         col.addStretch()
         return pag
 
@@ -915,6 +969,12 @@ class PantallaConfiguracion(QWidget):
 
             self.chk_aviso_almuerzo.setChecked(cfg.obtener_bool("recordatorio.aviso_almuerzo", True))
             self.chk_aviso_salida.setChecked(cfg.obtener_bool("recordatorio.aviso_salida", True))
+            self.chk_detectar_inactividad.setChecked(
+                cfg.obtener_bool("inactividad.habilitado", True)
+            )
+            self.spin_umbral_inactividad.setValue(
+                cfg.obtener_int("inactividad.umbral_min", 15)
+            )
 
             seleccion_tonos = {
                 clave: (cfg.obtener(clave, defecto) or defecto)
@@ -1013,6 +1073,12 @@ class PantallaConfiguracion(QWidget):
             )
             cfg.guardar("recordatorio.aviso_almuerzo", self.chk_aviso_almuerzo.isChecked())
             cfg.guardar("recordatorio.aviso_salida", self.chk_aviso_salida.isChecked())
+            cfg.guardar(
+                "inactividad.habilitado", self.chk_detectar_inactividad.isChecked()
+            )
+            cfg.guardar(
+                "inactividad.umbral_min", int(self.spin_umbral_inactividad.value())
+            )
             for clave, combo in self.combos_tonos.items():
                 cfg.guardar(clave, str(combo.currentData() or TONOS_DEFECTO_POR_CLAVE[clave]))
 
@@ -1155,6 +1221,69 @@ class PantallaConfiguracion(QWidget):
             "Copia restaurada",
             "Los datos fueron restaurados correctamente.",
         )
+
+    def accion_exportar_json_universal(self) -> None:
+        from services.intercambio_json import ServicioIntercambioJSON
+
+        sugerido = str(
+            rutas.carpeta_copias() / f"ControlTiempos_Universal_{ahora():%Y-%m-%d}.json"
+        )
+        destino, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar respaldo JSON universal (compatible con Android y PC)",
+            sugerido,
+            "Archivo JSON (*.json)",
+        )
+        if not destino:
+            return
+        try:
+            with self.bd.sesion() as s:
+                ruta = ServicioIntercambioJSON(s).exportar_a_archivo(destino)
+            QMessageBox.information(
+                self,
+                "JSON universal exportado",
+                f"Archivo exportado correctamente en:\n{ruta}\n\n"
+                "Puedes enviarlo a tu teléfono Android e importarlo desde Configuración → Importar copia JSON.",
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Error al exportar JSON", str(exc))
+
+    def accion_importar_json_universal(self) -> None:
+        from services.intercambio_json import ServicioIntercambioJSON
+
+        archivo, _ = QFileDialog.getOpenFileName(
+            self,
+            "Seleccionar respaldo JSON (desde Teléfono Android o PC)",
+            "",
+            "Archivo JSON (*.json)",
+        )
+        if not archivo:
+            return
+        try:
+            with self.bd.sesion() as s:
+                res = ServicioIntercambioJSON(s).importar_desde_archivo(archivo)
+            win = self.window()
+            if hasattr(win, "actualizar_badge_recordatorios"):
+                win.actualizar_badge_recordatorios()
+            if hasattr(win, "pantalla_hoy"):
+                win.pantalla_hoy.refrescar()
+            QMessageBox.information(
+                self,
+                "Importación JSON completada",
+                f"Se fusionaron {res.total_nuevos} registro(s) nuevo(s) sin duplicar tus datos actuales:\n\n"
+                f"• Actividades nuevas: {res.actividades_nuevas}\n"
+                f"• Recordatorios nuevos: {res.recordatorios_nuevos}\n"
+                f"• Tareas de planeación: {res.planeacion_nueva}\n"
+                f"• Proyectos / Macro-tareas: {res.macrotareas_nuevas}\n"
+                f"• Categorías nuevas: {res.categorias_nuevas}",
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "No se pudo importar el JSON", str(exc))
+
+    def accion_buscar_actualizacion(self) -> None:
+        win = self.window()
+        if hasattr(win, "verificar_actualizaciones_github"):
+            win.verificar_actualizaciones_github(manual=True)
 
     # ------------------------------------------------------------------
     # Personalización de sonidos de notificación (estilo teléfono)

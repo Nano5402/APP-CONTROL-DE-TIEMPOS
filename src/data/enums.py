@@ -125,6 +125,14 @@ class Recurrencia(_EnumEtiquetado):
     DIAS_SEMANA = "dias_semana"
 
 
+class RecurrenciaRecordatorio(_EnumEtiquetado):
+    NINGUNA = "ninguna"
+    DIARIA = "diaria"
+    LABORALES = "laborales"
+    SEMANAL = "semanal"
+    MENSUAL = "mensual"
+
+
 class TipoCopia(_EnumEtiquetado):
     AUTOMATICA = "automatica"
     EXTERNA = "externa"
@@ -162,4 +170,7 @@ _ETIQUETAS: dict[str, str] = {
     "semanas": "Semanas",
     "dias": "Días laborales",
     "horas": "Horas",
+    "laborales": "Lunes a viernes",
+    "semanal": "Semanal",
+    "mensual": "Mensual",
 }

@@ -45,6 +45,7 @@ from services.cronometro import (
     ActividadYaEnCursoError,
     ServicioCronometro,
 )
+from services.detector_inactividad import GestorPomodoro
 from services.productividad import ServicioProductividad
 from services.whatsapp import formatear_duracion_corta
 from ui.dialogos import (
@@ -112,6 +113,8 @@ class PantallaHoy(QWidget):
         self.bd = bd
         self.al_cambiar_estado = al_cambiar_estado
         self.nombre_siguiente_sugerido: str | None = None
+        self.pomodoro = GestorPomodoro()
+        self.al_evento_pomodoro: Callable[[str], None] | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 18, 24, 18)
@@ -210,6 +213,35 @@ class PantallaHoy(QWidget):
         self.lbl_reloj.setAlignment(Qt.AlignmentFlag.AlignCenter)
         col_reloj.addWidget(lbl_cap_reloj)
         col_reloj.addWidget(self.lbl_reloj)
+
+        # Cápsula compacta de Enfoque Pomodoro (25/5 o 50/10 min)
+        fila_pomo = QHBoxLayout()
+        fila_pomo.setSpacing(4)
+        self.combo_pomodoro = QComboBox(caja_reloj)
+        self.combo_pomodoro.addItem("Pomodoro 25/5", (25, 5))
+        self.combo_pomodoro.addItem("Enfoque 50/10", (50, 10))
+        self.combo_pomodoro.setMaximumWidth(124)
+
+        self.btn_pomodoro = QPushButton("  Enfoque", caja_reloj)
+        self.btn_pomodoro.setProperty("rol", "secundario")
+        self.btn_pomodoro.setProperty("compact", True)
+        self.btn_pomodoro.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pomodoro.setToolTip(
+            "Inicia o detiene un bloque de enfoque Pomodoro acompañado por Utilín"
+        )
+        configurar_boton(self.btn_pomodoro, "clock", color="#3B82F6", tamano=13)
+        self.btn_pomodoro.clicked.connect(self.accion_alternar_pomodoro)
+        fila_pomo.addWidget(self.combo_pomodoro)
+        fila_pomo.addWidget(self.btn_pomodoro)
+        col_reloj.addLayout(fila_pomo)
+
+        self.lbl_pomodoro_estado = QLabel("", caja_reloj)
+        self.lbl_pomodoro_estado.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_pomodoro_estado.setStyleSheet(
+            "font-size: 11px; font-weight: 700; color: #38BDF8; background: transparent;"
+        )
+        self.lbl_pomodoro_estado.setVisible(False)
+        col_reloj.addWidget(self.lbl_pomodoro_estado)
 
         capa_cron.addLayout(col_izq, 1)
         capa_cron.addWidget(caja_reloj, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -370,6 +402,37 @@ class PantallaHoy(QWidget):
     # ------------------------------------------------------------------
     # Refresco, botones contextuales y reloj en vivo
     # ------------------------------------------------------------------
+
+    def accion_alternar_pomodoro(self) -> None:
+        if self.pomodoro.estado.activo:
+            self.pomodoro.detener()
+            self.btn_pomodoro.setText("  Enfoque")
+            self.combo_pomodoro.setEnabled(True)
+            self.lbl_pomodoro_estado.setVisible(False)
+        else:
+            par = self.combo_pomodoro.currentData() or (25, 5)
+            self.pomodoro.iniciar(int(par[0]), int(par[1]))
+            self.btn_pomodoro.setText("  Detener")
+            self.combo_pomodoro.setEnabled(False)
+            self.lbl_pomodoro_estado.setText(self.pomodoro.etiqueta_reloj())
+            self.lbl_pomodoro_estado.setVisible(True)
+
+    def tick_pomodoro(self) -> str | None:
+        """Avanza 1 segundo el bloque Pomodoro si está activo y refresca su etiqueta."""
+        if not self.pomodoro.estado.activo:
+            return None
+        evento = self.pomodoro.tick_un_segundo()
+        color = "#34D399" if self.pomodoro.estado.fase == "descanso" else "#38BDF8"
+        self.lbl_pomodoro_estado.setStyleSheet(
+            f"font-size: 11px; font-weight: 800; color: {color}; background: transparent;"
+        )
+        self.lbl_pomodoro_estado.setText(
+            f"{self.pomodoro.etiqueta_reloj()} · Ciclos: {self.pomodoro.estado.ciclos_completados}"
+        )
+        self.lbl_pomodoro_estado.setVisible(True)
+        if evento and self.al_evento_pomodoro is not None:
+            self.al_evento_pomodoro(evento)
+        return evento
 
     def actividad_seleccionada_id(self) -> int | None:
         fila = self.tabla.currentRow()

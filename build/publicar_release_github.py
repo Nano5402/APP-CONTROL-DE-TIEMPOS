@@ -64,13 +64,21 @@ Descarga directa de un **único archivo instalable** según tu dispositivo (no r
 
 ### 1. PC Windows (64 bits — Windows 10 / Windows 11 x64)
 - **Archivo:** `Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe` ({tam_exe})
-- **Instalación en 1 clic:** Ejecuta el archivo descargado. Instala la aplicación completa en tu perfil de usuario (`%LOCALAPPDATA%\\Programs\\ControlTiempos`), crea accesos directos en Escritorio y Menú Inicio, configura inicio opcional con Windows e incluye desinstalador integrado.
-- **Incluye:** Cronómetro de jornada, Planeación semanal y Macro-tareas, Recordatorios programados con sonidos personalizables por prioridad, Reportes PDF vectoriales, Estadísticas, Temas corporativos/oscuros y asistente **Utilín (2.5D y 3D)**.
+- **Instalación o actualización en 1 clic:** Ejecuta el archivo descargado (sin permisos de administrador). Si ya tenías una versión anterior instalada, actualiza los binarios conservando intacta tu base de datos SQLite y aplica automáticamente las migraciones nuevas (`0001..0006`).
+- **Novedades en `v{rutas.VERSION}` (PC):**
+  - **Auto-actualizador desde GitHub Releases:** verificación silenciosa y descarga en 1 clic con validación criptográfica `SHA-256`.
+  - **Recordatorios recurrentes inteligentes** (*Todos los días*, *Lunes a viernes*, *Semanal con días elegidos*, *Mensual*) y botón **"Iniciar cronómetro"** para convertir cualquier recordatorio en actividad activa.
+  - **Exportación ejecutiva a Excel (`.xlsx`)** con 4 hojas (*Resumen Ejecutivo*, *Actividades*, *Pausas*, *Proyectos y Recordatorios*) y fórmulas `SUM` reales.
+  - **Detector de ausencia/inactividad en Windows** (`GetLastInputInfo`) con descuento opcional como Pausa al regresar al equipo + **Bloques de enfoque Pomodoro (`25/5` y `50/10`)** con reacciones de **Utilín**.
+  - **Puente JSON Universal (`PC ↔ Teléfono`)** para fusionar respaldos sin duplicar registros y sin requerir la misma red Wi-Fi.
 
 ### 2. Teléfonos y Tablets Android (Universal: Android 5.0 hasta Android 15)
 - **Archivo:** `Control_de_Tiempos_Gente_Util_Android_Universal.apk` ({tam_apk})
-- **Compatibilidad ampliada:** Soporta desde **Android 5.0 Lollipop (API 21)**, 5.1, 6.0, 7.x, 8.x, 9, 10, 11, 12, 13, 14 y **Android 15** (firmado con esquemas `v1 + v2 + v3` y motor JS compatible con WebViews antiguos).
-- **100 % Independiente y Offline:** Funciona sin conexión a internet ni enlace con el PC, con alarmas exactas nativas en segundo plano, sonidos configurables por notificación, acciones rápidas (`Completar` / `+10 min`) desde la barra de notificaciones y exportación de reportes/copias JSON.
+- **Compatibilidad ampliada:** Soporta desde **Android 5.0 Lollipop (API 21)** hasta **Android 15** (triple firma `v1 + v2 + v3` y bundle JS ES5 con polyfills para WebViews antiguos).
+- **Novedades en `v{rutas.VERSION}` (Android):**
+  - **Recordatorios recurrentes** (*Diaria*, *Lun a Vie*, *Semanal*, *Mensual*) sincronizados también con el botón rápido `Completar` de la notificación nativa + conversión en 1 toque a **Actividad con cronómetro**.
+  - **Exportación nativa de libros Excel (`.xlsx`)** desde el teléfono + reportes PDF.
+  - **Temporizador de bloques Pomodoro (`25/5` y `50/10`)**, **fusión inteligente de archivos JSON** traídos desde el PC y **buscador integrado de actualizaciones** contra GitHub Releases.
 
 ---
 

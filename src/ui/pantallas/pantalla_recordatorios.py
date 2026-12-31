@@ -38,14 +38,17 @@ from PySide6.QtWidgets import (
 )
 
 from data.db import BaseDatos
-from data.enums import PrioridadRecordatorio
+from data.enums import PrioridadRecordatorio, RecurrenciaRecordatorio
 from data.models import RecordatorioProgramado
 from data.tiempo import ahora
 from services.recordatorios_programados import (
     ServicioRecordatoriosProgramados,
     describir_tiempo_relativo,
+    etiqueta_recurrencia,
     formatear_fecha_hora_amigable,
+    normalizar_dias_semana,
     normalizar_prioridad,
+    normalizar_recurrencia,
     rutas_candidatas_db_legada,
 )
 from ui.iconos import configurar_boton, obtener_icono
@@ -187,6 +190,7 @@ class TarjetaRecordatorio(QFrame):
         oscuro: bool = False,
         al_completar: Callable[[int, bool], None],
         al_posponer: Callable[[int, int], None],
+        al_iniciar_cronometro: Callable[[int], None] | None = None,
         al_editar: Callable[[int], None],
         al_eliminar: Callable[[int], None],
         parent: QWidget | None = None,
@@ -240,6 +244,19 @@ class TarjetaRecordatorio(QFrame):
             f"padding: 2px 8px; font-size: 11px; font-weight: 700;"
         )
         fila_top.addWidget(lbl_prio)
+
+        rec_canon = normalizar_recurrencia(getattr(rec, "recurrencia", None))
+        if rec_canon != RecurrenciaRecordatorio.NINGUNA.value:
+            lbl_rec = QLabel(etiqueta_recurrencia(rec_canon, getattr(rec, "dias_semana", None)), self)
+            rec_css = (
+                "background-color: rgba(139, 92, 246, 0.22); color: #C4B5FD; border: 1px solid rgba(139, 92, 246, 0.45);"
+                if oscuro
+                else "background-color: #F5F3FF; color: #6D28D9; border: 1px solid #DDD6FE;"
+            )
+            lbl_rec.setStyleSheet(
+                f"{rec_css} border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+            )
+            fila_top.addWidget(lbl_rec)
 
         txt_rel, cat_rel = describir_tiempo_relativo(rec.fecha_hora, referencia)
         if rec.completado:
@@ -314,6 +331,17 @@ class TarjetaRecordatorio(QFrame):
         fila_inf.addStretch(1)
 
         if not rec.completado:
+            if al_iniciar_cronometro is not None:
+                self.btn_iniciar_cron = QPushButton("  Cronómetro", self)
+                self.btn_iniciar_cron.setProperty("compact", True)
+                self.btn_iniciar_cron.setToolTip(
+                    "Crear actividad en Hoy con este recordatorio e iniciar el cronómetro ahora"
+                )
+                self.btn_iniciar_cron.setCursor(Qt.CursorShape.PointingHandCursor)
+                configurar_boton(self.btn_iniciar_cron, "play", color="#FFFFFF", tamano=13)
+                self.btn_iniciar_cron.clicked.connect(lambda: al_iniciar_cronometro(rec.id))
+                fila_inf.addWidget(self.btn_iniciar_cron)
+
             self.btn_posponer_10 = QPushButton("+10m", self)
             self.btn_posponer_10.setProperty("rol", "secundario")
             self.btn_posponer_10.setProperty("compact", True)
@@ -526,7 +554,41 @@ class PantallaRecordatorios(QWidget):
                 prio_enum.value,
             )
         fila_fh_prio.addWidget(self.input_prioridad)
+
+        lbl_rec_f = QLabel("Repetir:", self.card_form)
+        fila_fh_prio.addWidget(lbl_rec_f)
+
+        self.input_recurrencia = QComboBox(self.card_form)
+        self.input_recurrencia.setMinimumWidth(160)
+        for etq_r, cod_r in (
+            ("Una sola vez", RecurrenciaRecordatorio.NINGUNA.value),
+            ("Todos los días", RecurrenciaRecordatorio.DIARIA.value),
+            ("Lunes a viernes", RecurrenciaRecordatorio.LABORALES.value),
+            ("Semanal (días elegidos)", RecurrenciaRecordatorio.SEMANAL.value),
+            ("Mensual", RecurrenciaRecordatorio.MENSUAL.value),
+        ):
+            self.input_recurrencia.addItem(etq_r, cod_r)
+        self.input_recurrencia.currentIndexChanged.connect(self._actualizar_visibilidad_dias_semana)
+        fila_fh_prio.addWidget(self.input_recurrencia)
         form.addRow("Fecha y hora:", fila_fh_prio)
+
+        # Selector de días de la semana cuando la recurrencia es Semanal
+        self.cont_dias_semana = QWidget(self.card_form)
+        fila_dias_sem = QHBoxLayout(self.cont_dias_semana)
+        fila_dias_sem.setContentsMargins(0, 0, 0, 0)
+        fila_dias_sem.setSpacing(6)
+        self.botones_dias_semana: list[QPushButton] = []
+        for idx_dia, nom_dia in enumerate(("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")):
+            btn_d = QPushButton(nom_dia, self.cont_dias_semana)
+            btn_d.setCheckable(True)
+            btn_d.setProperty("chip", True)
+            btn_d.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_d.setChecked(idx_dia == ahora().weekday())
+            self.botones_dias_semana.append(btn_d)
+            fila_dias_sem.addWidget(btn_d)
+        fila_dias_sem.addStretch(1)
+        self.cont_dias_semana.setVisible(False)
+        form.addRow("Días semanales:", self.cont_dias_semana)
 
         # Chips de ajuste rápido de fecha/hora
         fila_chips = QHBoxLayout()
@@ -590,6 +652,7 @@ class PantallaRecordatorios(QWidget):
         self.combo_filtro_estado.addItem("Todos los estados", "todos")
         self.combo_filtro_estado.addItem("Solo pendientes", "pendientes")
         self.combo_filtro_estado.addItem("Para hoy", "hoy")
+        self.combo_filtro_estado.addItem("Recurrentes", "recurrentes")
         self.combo_filtro_estado.addItem("Solo completados", "completados")
         self.combo_filtro_estado.currentIndexChanged.connect(self.refrescar)
         fila_filtros.addWidget(self.combo_filtro_estado, 1)
@@ -615,8 +678,22 @@ class PantallaRecordatorios(QWidget):
         self.scroll.setWidget(contenedor)
         layout_ext.addWidget(self.scroll, 1)
 
+        self._actualizar_visibilidad_dias_semana()
         self._actualizar_preview_fecha()
         self.refrescar()
+
+    def _actualizar_visibilidad_dias_semana(self) -> None:
+        es_semanal = (
+            str(self.input_recurrencia.currentData() or "")
+            == RecurrenciaRecordatorio.SEMANAL.value
+        )
+        self.cont_dias_semana.setVisible(es_semanal)
+
+    def _dias_semana_seleccionados(self) -> list[int]:
+        seleccion = [i for i, b in enumerate(self.botones_dias_semana) if b.isChecked()]
+        if not seleccion:
+            seleccion = [self._fecha_py_seleccionada().weekday()]
+        return seleccion
 
     # ------------------------------------------------------------------
     # Navegación, filtros rápidos y vista previa de fecha/hora
@@ -735,6 +812,14 @@ class PantallaRecordatorios(QWidget):
                     return
 
         prioridad = str(self.input_prioridad.currentData() or PrioridadRecordatorio.ALTA.value)
+        recurrencia = str(
+            self.input_recurrencia.currentData() or RecurrenciaRecordatorio.NINGUNA.value
+        )
+        dias_semana = (
+            self._dias_semana_seleccionados()
+            if recurrencia == RecurrenciaRecordatorio.SEMANAL.value
+            else None
+        )
 
         with self.bd.sesion() as s:
             srv = ServicioRecordatoriosProgramados(s)
@@ -744,6 +829,8 @@ class PantallaRecordatorios(QWidget):
                     fecha_hora=fecha_py,
                     prioridad=prioridad,
                     descripcion=descripcion,
+                    recurrencia=recurrencia,
+                    dias_semana=dias_semana,
                 )
             else:
                 srv.actualizar(
@@ -752,6 +839,8 @@ class PantallaRecordatorios(QWidget):
                     fecha_hora=fecha_py,
                     prioridad=prioridad,
                     descripcion=descripcion,
+                    recurrencia=recurrencia,
+                    dias_semana=dias_semana,
                 )
 
         self.accion_cancelar_edicion()
@@ -767,6 +856,8 @@ class PantallaRecordatorios(QWidget):
             desc = rec.descripcion or ""
             fh = rec.fecha_hora
             prio = normalizar_prioridad(rec.prioridad)
+            recurrencia_actual = normalizar_recurrencia(rec.recurrencia)
+            dias_actuales = normalizar_dias_semana(rec.dias_semana, fh)
 
         self.id_en_edicion = recordatorio_id
         self.lbl_modo_form.setText(f"Editando recordatorio: {titulo}")
@@ -781,6 +872,18 @@ class PantallaRecordatorios(QWidget):
         idx = self.input_prioridad.findData(prio)
         if idx >= 0:
             self.input_prioridad.setCurrentIndex(idx)
+
+        idx_rec = self.input_recurrencia.findData(recurrencia_actual)
+        if idx_rec >= 0:
+            self.input_recurrencia.setCurrentIndex(idx_rec)
+        conjunto_dias = (
+            {int(x) for x in dias_actuales.split(",")}
+            if dias_actuales
+            else {fh.weekday()}
+        )
+        for i, btn_d in enumerate(self.botones_dias_semana):
+            btn_d.setChecked(i in conjunto_dias)
+        self._actualizar_visibilidad_dias_semana()
 
         self.boton_agregar.setText("  Guardar cambios")
         configurar_boton(self.boton_agregar, "save", color="#FFFFFF", tamano=16)
@@ -801,6 +904,22 @@ class PantallaRecordatorios(QWidget):
         self.input_descripcion.clear()
         self._ajustar_rapido_minutos(30)
         self.input_prioridad.setCurrentIndex(0)
+        self.input_recurrencia.setCurrentIndex(0)
+        hoy_wd = ahora().weekday()
+        for i, btn_d in enumerate(self.botones_dias_semana):
+            btn_d.setChecked(i == hoy_wd)
+        self._actualizar_visibilidad_dias_semana()
+
+    def accion_iniciar_cronometro(self, recordatorio_id: int) -> None:
+        with self.bd.sesion() as s:
+            ServicioRecordatoriosProgramados(s).convertir_en_actividad_en_curso(recordatorio_id)
+        self.refrescar()
+        self._notificar_cambio_a_ventana()
+        win = self.window()
+        if hasattr(win, "pantalla_hoy"):
+            win.pantalla_hoy.refrescar()
+        if hasattr(win, "navegar_a_pantalla"):
+            win.navegar_a_pantalla("hoy")
 
     def accion_alternar_completado(self, recordatorio_id: int, completado: bool) -> None:
         with self.bd.sesion() as s:
@@ -944,6 +1063,7 @@ class PantallaRecordatorios(QWidget):
                 oscuro=oscuro,
                 al_completar=self.accion_alternar_completado,
                 al_posponer=self.accion_posponer,
+                al_iniciar_cronometro=self.accion_iniciar_cronometro,
                 al_editar=self.cargar_en_formulario,
                 al_eliminar=self.accion_eliminar,
                 parent=self.contenedor_lista,

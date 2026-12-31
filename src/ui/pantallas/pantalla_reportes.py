@@ -34,6 +34,7 @@ from data.enums import TipoActividad
 from data.repositorios.catalogos import RepoCategorias, RepoSolicitantes
 from data.repositorios.jornadas import RepoJornadas
 from reports.generador_pdf import abrir_archivo_pdf, abrir_carpeta_contenedora
+from reports.generador_xlsx import ServicioReportesExcel
 from services.historial import FiltrosHistorial, rango_mes, rango_semana
 from services.reportes_pdf import ServicioReportesPDF
 from ui.iconos import configurar_boton
@@ -58,7 +59,7 @@ class PantallaReportes(QWidget):
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(14)
 
-        lbl_tit = QLabel("Exportación de Reportes en PDF", cont_scroll)
+        lbl_tit = QLabel("Exportación de Reportes (PDF y Excel .xlsx)", cont_scroll)
         lbl_tit.setObjectName("tituloPantalla")
         layout.addWidget(lbl_tit)
 
@@ -79,8 +80,15 @@ class PantallaReportes(QWidget):
         self.btn_pdf_dia.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_pdf_dia.clicked.connect(self.accion_pdf_dia)
         configurar_boton(self.btn_pdf_dia, "file-text", color="#FFFFFF")
+        self.btn_xlsx_dia = QPushButton("  Excel del día (.xlsx)", card_dia)
+        self.btn_xlsx_dia.setProperty("rol", "secundario")
+        self.btn_xlsx_dia.setProperty("compact", True)
+        self.btn_xlsx_dia.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_xlsx_dia.clicked.connect(self.accion_xlsx_dia)
+        configurar_boton(self.btn_xlsx_dia, "clipboard", color="#15803D")
         fila_dia.addWidget(self.dt_dia)
         fila_dia.addWidget(self.btn_pdf_dia)
+        fila_dia.addWidget(self.btn_xlsx_dia)
         layout.addWidget(card_dia)
 
         # 2. PDF semanal y mensual con tendencia
@@ -100,8 +108,19 @@ class PantallaReportes(QWidget):
         self.btn_pdf_mes.clicked.connect(self.accion_pdf_mes)
         configurar_boton(self.btn_pdf_semana, "bar-chart", color="#0F172A")
         configurar_boton(self.btn_pdf_mes, "clipboard", color="#0F172A")
+        self.btn_xlsx_semana = QPushButton("  Excel semana", card_per)
+        self.btn_xlsx_mes = QPushButton("  Excel mes", card_per)
+        for bx in (self.btn_xlsx_semana, self.btn_xlsx_mes):
+            bx.setProperty("rol", "secundario")
+            bx.setProperty("compact", True)
+            bx.setCursor(Qt.CursorShape.PointingHandCursor)
+            configurar_boton(bx, "clipboard", color="#15803D")
+        self.btn_xlsx_semana.clicked.connect(self.accion_xlsx_semana)
+        self.btn_xlsx_mes.clicked.connect(self.accion_xlsx_mes)
         fila_per.addWidget(self.btn_pdf_semana)
+        fila_per.addWidget(self.btn_xlsx_semana)
         fila_per.addWidget(self.btn_pdf_mes)
+        fila_per.addWidget(self.btn_xlsx_mes)
         layout.addWidget(card_per)
 
         # 3. PDF específico con filtros
@@ -137,11 +156,24 @@ class PantallaReportes(QWidget):
         self.btn_pdf_especifico.clicked.connect(self.accion_pdf_especifico)
         configurar_boton(self.btn_pdf_especifico, "zap", color="#FFFFFF")
 
+        self.btn_xlsx_especifico = QPushButton("  Exportar Excel filtrado (.xlsx)", card_esp)
+        self.btn_xlsx_especifico.setProperty("rol", "secundario")
+        self.btn_xlsx_especifico.setProperty("compact", True)
+        self.btn_xlsx_especifico.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_xlsx_especifico.clicked.connect(self.accion_xlsx_especifico)
+        configurar_boton(self.btn_xlsx_especifico, "clipboard", color="#15803D")
+
+        fila_btns_esp = QHBoxLayout()
+        fila_btns_esp.setSpacing(8)
+        fila_btns_esp.addWidget(self.btn_pdf_especifico)
+        fila_btns_esp.addWidget(self.btn_xlsx_especifico)
+        fila_btns_esp.addStretch()
+
         form_esp.addRow("Rango de fechas:", fila_rango)
         form_esp.addRow("Categoría:", self.combo_categoria)
         form_esp.addRow("Solicitante:", self.combo_solicitante)
         form_esp.addRow("Tipo de actividad:", self.combo_tipo)
-        form_esp.addRow("", self.btn_pdf_especifico)
+        form_esp.addRow("", fila_btns_esp)
         layout.addWidget(card_esp)
 
         # Barra inferior de acceso rápido al archivo / carpeta
@@ -252,6 +284,71 @@ class PantallaReportes(QWidget):
             self._notificar_pdf(ruta)
         except Exception as exc:
             QMessageBox.critical(self, "Error al generar PDF", f"No se pudo crear el PDF:\n{exc}")
+
+    def _notificar_xlsx(self, ruta: Path) -> None:
+        self._ultimo_pdf = ruta
+        self.lbl_ultimo_pdf.setText(f"Último Excel generado: {ruta}")
+        abrir_archivo_pdf(ruta)
+        QMessageBox.information(
+            self,
+            "Excel generado",
+            f"Libro ejecutivo Excel (.xlsx) guardado con 4 hojas en:\n{ruta}",
+        )
+
+    def accion_xlsx_dia(self) -> None:
+        try:
+            fecha = self.dt_dia.date().toPython()
+            with self.bd.sesion() as s:
+                ruta = ServicioReportesExcel(s).generar_excel_rango(
+                    fecha, fecha, etiqueta_reporte="Diario"
+                )
+            self._notificar_xlsx(ruta)
+        except Exception as exc:
+            QMessageBox.critical(self, "Error al exportar Excel", f"No se pudo crear el Excel:\n{exc}")
+
+    def accion_xlsx_semana(self) -> None:
+        try:
+            ini, fin = rango_semana(self.dt_dia.date().toPython())
+            with self.bd.sesion() as s:
+                ruta = ServicioReportesExcel(s).generar_excel_rango(
+                    ini, fin, etiqueta_reporte="Semanal"
+                )
+            self._notificar_xlsx(ruta)
+        except Exception as exc:
+            QMessageBox.critical(self, "Error al exportar Excel", f"No se pudo crear el Excel:\n{exc}")
+
+    def accion_xlsx_mes(self) -> None:
+        try:
+            ini, fin = rango_mes(self.dt_dia.date().toPython())
+            with self.bd.sesion() as s:
+                ruta = ServicioReportesExcel(s).generar_excel_rango(
+                    ini, fin, etiqueta_reporte="Mensual"
+                )
+            self._notificar_xlsx(ruta)
+        except Exception as exc:
+            QMessageBox.critical(self, "Error al exportar Excel", f"No se pudo crear el Excel:\n{exc}")
+
+    def accion_xlsx_especifico(self) -> None:
+        try:
+            f_ini = self.dt_esp_desde.date().toPython()
+            f_fin = self.dt_esp_hasta.date().toPython()
+            filtros = FiltrosHistorial(
+                fecha_desde=f_ini,
+                fecha_hasta=f_fin,
+                categoria_id=self.combo_categoria.currentData(),
+                solicitante_id=self.combo_solicitante.currentData(),
+                tipo=self.combo_tipo.currentData(),
+            )
+            with self.bd.sesion() as s:
+                ruta = ServicioReportesExcel(s).generar_excel_rango(
+                    f_ini,
+                    f_fin,
+                    filtros=filtros,
+                    etiqueta_reporte="Filtrado",
+                )
+            self._notificar_xlsx(ruta)
+        except Exception as exc:
+            QMessageBox.critical(self, "Error al exportar Excel", f"No se pudo crear el Excel:\n{exc}")
 
     def accion_abrir_carpeta(self) -> None:
         objetivo = self._ultimo_pdf if self._ultimo_pdf else rutas.carpeta_reportes()

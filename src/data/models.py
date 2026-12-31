@@ -50,6 +50,7 @@ from data.enums import (
     Prioridad,
     PrioridadRecordatorio,
     Recurrencia,
+    RecurrenciaRecordatorio,
     RespuestaRecordatorio,
     TipoActividad,
     TipoCopia,
@@ -469,11 +470,12 @@ class ItemPlaneacion(Base):
 
 
 class RecordatorioProgramado(Base):
-    """Recordatorio personal programado por fecha, hora y prioridad (Alta, Media, Baja)."""
+    """Recordatorio personal programado por fecha, hora, prioridad y recurrencia opcional."""
 
     __tablename__ = "recordatorios_programados"
     __table_args__ = (
         _check_enum("prioridad", PrioridadRecordatorio),
+        _check_enum("recurrencia", RecurrenciaRecordatorio),
         Index(
             "ix_recordatorios_programados_pendientes",
             "completado",
@@ -487,6 +489,11 @@ class RecordatorioProgramado(Base):
     descripcion: Mapped[str | None] = mapped_column(Text)
     fecha_hora: Mapped[datetime] = mapped_column(DateTime)
     prioridad: Mapped[str] = mapped_column(String(20), default=PrioridadRecordatorio.ALTA.value)
+    recurrencia: Mapped[str] = mapped_column(
+        String(20), default=RecurrenciaRecordatorio.NINGUNA.value
+    )
+    #: Días de la semana separados por coma (ej. "0,2,4" = Lun, Mié, Vie) si recurrencia='semanal'.
+    dias_semana: Mapped[str | None] = mapped_column(String(20))
     completado: Mapped[bool] = mapped_column(Boolean, default=False)
     notificado: Mapped[bool] = mapped_column(Boolean, default=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora)

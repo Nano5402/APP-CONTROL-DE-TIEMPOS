@@ -220,6 +220,7 @@ class DialogoAlertaRecordatorio(QDialog):
     ACCION_ENTENDIDO = "entendido"
     ACCION_COMPLETAR = "completar"
     ACCION_POSPONER = "posponer"
+    ACCION_CRONOMETRO = "cronometro"
 
     def __init__(
         self,
@@ -285,6 +286,14 @@ class DialogoAlertaRecordatorio(QDialog):
             )
             fila_badges.addWidget(lbl_atr)
 
+        if getattr(alerta, "recurrencia", "ninguna") != "ninguna":
+            lbl_rec = QLabel(alerta.etiqueta_recurrencia, self)
+            lbl_rec.setStyleSheet(
+                "background-color: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; "
+                "border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+            )
+            fila_badges.addWidget(lbl_rec)
+
         fila_badges.addStretch(1)
         col_meta.addLayout(fila_badges)
 
@@ -328,6 +337,14 @@ class DialogoAlertaRecordatorio(QDialog):
         configurar_boton(self.btn_completar, "check", color="#FFFFFF", tamano=15)
         self.btn_completar.clicked.connect(lambda: self._elegir(self.ACCION_COMPLETAR))
 
+        self.btn_cronometro = QPushButton("  Iniciar cronómetro", self)
+        self.btn_cronometro.setToolTip(
+            "Convierte este recordatorio en una actividad de hoy y arranca el cronómetro"
+        )
+        self.btn_cronometro.setCursor(Qt.CursorShape.PointingHandCursor)
+        configurar_boton(self.btn_cronometro, "play", color="#FFFFFF", tamano=14)
+        self.btn_cronometro.clicked.connect(lambda: self._elegir(self.ACCION_CRONOMETRO))
+
         self.combo_posponer = QComboBox(self)
         for etq, mins in (
             ("5 min", 5),
@@ -351,6 +368,7 @@ class DialogoAlertaRecordatorio(QDialog):
         self.btn_entendido.clicked.connect(lambda: self._elegir(self.ACCION_ENTENDIDO))
 
         fila_btns.addWidget(self.btn_completar)
+        fila_btns.addWidget(self.btn_cronometro)
         fila_btns.addWidget(self.combo_posponer)
         fila_btns.addWidget(self.btn_posponer)
         fila_btns.addStretch(1)
