@@ -199,10 +199,15 @@ class PantallaExtra(QWidget):
         fila_btn.addWidget(self.btn_guardar)
         fila_btn.addWidget(self.btn_guardar_iniciar)
         layout.addLayout(fila_btn)
+        self._cargado: bool = False
 
-        self.refrescar()
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
 
     def refrescar(self) -> None:
+        self._cargado = True
         cat_actual = self.combo_categoria.currentText().strip()
         with self.bd.sesion() as s:
             solicitantes = RepoSolicitantes(s).listar_activos()

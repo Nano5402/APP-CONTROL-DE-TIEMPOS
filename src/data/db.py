@@ -13,10 +13,11 @@ app o un apagado del PC no corrompe ni pierde lo ya guardado.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
+import logging
 from pathlib import Path
+import sys
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -25,7 +26,27 @@ from config import rutas
 
 log = logging.getLogger(__name__)
 
-CARPETA_MIGRACIONES = Path(__file__).resolve().parent / "migrations"
+
+def _resolver_carpeta_migraciones() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidata = Path(getattr(sys, "_MEIPASS")) / "data" / "migrations"
+        if candidata.is_dir():
+            return candidata
+    return Path(__file__).resolve().parent / "migrations"
+
+
+CARPETA_MIGRACIONES = _resolver_carpeta_migraciones()
+REVISION_HEAD = "0005"
+
+
+def esta_en_head(motor: Engine) -> bool:
+    """Comprobación ultra-rápida (1-2 ms): verifica si la BD ya tiene aplicada la última migración."""
+    try:
+        with motor.connect() as conexion:
+            version = conexion.exec_driver_sql("SELECT version_num FROM alembic_version LIMIT 1").scalar()
+            return version == REVISION_HEAD
+    except Exception:
+        return False
 
 
 def _configurar_conexion(dbapi_conn, _registro) -> None:
@@ -78,7 +99,8 @@ class BaseDatos:
         from data.semilla import sembrar_datos_iniciales
 
         motor = crear_motor(ruta)
-        migrar(motor)
+        if not esta_en_head(motor):
+            migrar(motor)
         bd = cls(motor)
         if cargar_datos_iniciales:
             with bd.sesion() as s:

@@ -175,11 +175,21 @@ def obtener_paleta(codigo: str | None) -> PaletaTema:
 def generar_qss(codigo: str | None = "gente_util", *, tamano_fuente_px: int = 13) -> str:
     """Construye la hoja de estilo QSS completa con tipografía Montserrat y efecto Glassmorphism."""
     t = obtener_paleta(codigo)
-    f_base = max(13, min(20, int(tamano_fuente_px)))
-    f_sub = max(12, f_base - 1)
-    f_tit = f_base + 9
+    es_oscuro = (codigo or "") == "oscuro"
+    f_base = max(12, min(20, int(tamano_fuente_px)))
+    f_sub = max(11, f_base - 1)
+    f_tit = f_base + 8
     f_reloj = f_base + 26
-    color_reloj = t.acento
+    color_reloj = "#60A5FA" if es_oscuro else t.acento
+    fondo_input_focus = "rgba(23, 37, 74, 0.96)" if es_oscuro else "#FFFFFF"
+    fondo_hover_sec = "rgba(59, 130, 246, 0.16)" if es_oscuro else "#FFFFFF"
+    color_hover_sec = "#93C5FD" if es_oscuro else t.acento
+    borde_hero = "rgba(59, 130, 246, 0.38)" if es_oscuro else "rgba(0, 61, 149, 0.28)"
+    borde_top_hero = "rgba(148, 163, 184, 0.22)" if es_oscuro else "rgba(255, 255, 255, 0.95)"
+    fondo_subcard = "rgba(15, 23, 42, 0.56)" if es_oscuro else "rgba(255, 255, 255, 0.55)"
+    borde_subcard = "rgba(148, 163, 184, 0.22)" if es_oscuro else "rgba(180, 200, 225, 0.55)"
+    fondo_popup = "#0F172A" if es_oscuro else "#FFFFFF"
+    linea_tabla = "rgba(71, 85, 105, 0.45)" if es_oscuro else "rgba(226, 232, 240, 0.55)"
 
     fuente_familia = '"Montserrat", -apple-system, "Segoe UI", Arial, sans-serif'
     fuente_reloj = '"Montserrat", "Cascadia Mono", "Segoe UI", monospace'
@@ -297,17 +307,22 @@ def generar_qss(codigo: str | None = "gente_util", *, tamano_fuente_px: int = 13
         border-radius: 14px;
         padding: 16px;
     }}
+    QFrame[subcard="true"] {{
+        background-color: {fondo_subcard};
+        border: 1px solid {borde_subcard};
+        border-radius: 10px;
+    }}
     QFrame#heroCronometro {{
         background: {t.fondo_hero};
-        border: 1.5px solid rgba(0, 61, 149, 0.28);
-        border-top: 1.5px solid rgba(255, 255, 255, 0.95);
+        border: 1.5px solid {borde_hero};
+        border-top: 1.5px solid {borde_top_hero};
         border-radius: 16px;
         padding: 18px;
     }}
     QFrame#cajaReloj {{
         background: {t.fondo_reloj};
-        border: 1px solid rgba(0, 61, 149, 0.20);
-        border-top: 1.5px solid rgba(255, 255, 255, 0.90);
+        border: 1px solid {borde_hero};
+        border-top: 1.5px solid {borde_top_hero};
         border-radius: 14px;
         padding: 12px 22px;
     }}
@@ -411,9 +426,9 @@ def generar_qss(codigo: str | None = "gente_util", *, tamano_fuente_px: int = 13
         border-top: 1.5px solid {t.borde};
     }}
     QPushButton[rol="secundario"]:hover {{
-        background-color: #FFFFFF;
+        background-color: {fondo_hover_sec};
         border-color: {t.acento};
-        color: {t.acento};
+        color: {color_hover_sec};
     }}
     QPushButton[chip="true"] {{
         background-color: {t.fondo_panel};
@@ -453,9 +468,28 @@ def generar_qss(codigo: str | None = "gente_util", *, tamano_fuente_px: int = 13
         font-weight: 500;
     }}
     QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus,
-    QSpinBox:focus, QDateEdit:focus, QDateTimeEdit:focus, QKeySequenceEdit:focus {{
+    QSpinBox:focus, QDoubleSpinBox:focus, QTimeEdit:focus, QDateEdit:focus,
+    QDateTimeEdit:focus, QKeySequenceEdit:focus {{
         border: 1.5px solid {t.acento};
-        background-color: #FFFFFF;
+        background-color: {fondo_input_focus};
+    }}
+    QComboBox QAbstractItemView, QMenu {{
+        background-color: {fondo_popup};
+        color: {t.texto_principal};
+        border: 1px solid {t.borde_fuerte};
+        border-radius: 8px;
+        selection-background-color: {t.seleccion_tabla};
+        selection-color: {t.texto_seleccion};
+        padding: 4px;
+        outline: none;
+    }}
+    QToolTip {{
+        background-color: #0F172A;
+        color: #F8FAFC;
+        border: 1px solid #334155;
+        border-radius: 6px;
+        padding: 5px 8px;
+        font-size: 12px;
     }}
     /* Tablas Glassmorphism */
     QTableWidget, QListWidget {{
@@ -464,7 +498,7 @@ def generar_qss(codigo: str | None = "gente_util", *, tamano_fuente_px: int = 13
         border: 1px solid {t.borde_fuerte};
         border-top: 1.5px solid {t.borde};
         border-radius: 12px;
-        gridline-color: rgba(226, 232, 240, 0.6);
+        gridline-color: {linea_tabla};
         selection-background-color: {t.seleccion_tabla};
         selection-color: {t.texto_seleccion};
         outline: none;
@@ -473,7 +507,7 @@ def generar_qss(codigo: str | None = "gente_util", *, tamano_fuente_px: int = 13
     }}
     QTableWidget::item {{
         padding: 8px 12px;
-        border-bottom: 1px solid rgba(226, 232, 240, 0.5);
+        border-bottom: 1px solid {linea_tabla};
         color: {t.texto_principal};
         font-size: {f_base}px;
     }}

@@ -54,6 +54,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=rutas.NOMBRE_VISIBLE)
     parser.add_argument("--verificar", action="store_true", help="revisa la BD y termina")
     parser.add_argument(
+        "--verificar-ui",
+        action="store_true",
+        help="valida en modo sin pantalla la carga completa de interfaz, temas, audio y reportes PDF",
+    )
+    parser.add_argument(
         "--bandeja",
         action="store_true",
         help="indica arranque desde el inicio automático de Windows",
@@ -73,12 +78,15 @@ def main(argv: list[str] | None = None) -> int:
         from PySide6.QtGui import QFont
         from PySide6.QtWidgets import QApplication, QMessageBox
 
+        from sqlalchemy import select
+
+        from data.models import Usuario
         from data.repositorios.configuracion import RepoConfiguracion
         from services.inicio_windows import ServicioInicioWindows
         from services.seguridad_pin import ServicioPIN
         from ui.bandeja import CoordinadorRecordatoriosUI, IconoBandeja, crear_icono_app
         from ui.dialogos import DialogoPIN
-        from ui.temas import cargar_fuente_montserrat
+        from ui.temas import TEMAS, cargar_fuente_montserrat, generar_qss
         from ui.ventana_principal import VentanaPrincipal
 
         with bd.sesion() as s:
@@ -86,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
             autostart_activo = cfg.obtener_bool("sistema.inicio_con_windows", True)
             iniciar_oculta = cfg.obtener_bool("sistema.iniciar_minimizada_bandeja", False)
             requiere_pin = ServicioPIN(s).tiene_pin()
+            usr = s.scalar(select(Usuario).limit(1))
+            tema_actual = usr.tema if usr and usr.tema and usr.tema in TEMAS else "gente_util"
+            tam_fuente = cfg.obtener_int("graficos.tamano_fuente", 13)
 
         # Asegura que el registro HKCU\...\Run esté siempre sincronizado en el PC real
         if not os.environ.get(rutas.ENV_DATA_DIR):
@@ -115,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         app.setFont(fuente_app)
         icono_app = crear_icono_app()
         app.setWindowIcon(icono_app)
+        app.setStyleSheet(generar_qss(tema_actual, tamano_fuente_px=tam_fuente))
         app.setQuitOnLastWindowClosed(False)
 
         ocultar_ventana_al_arrancar = bool(args.bandeja and iniciar_oculta)
@@ -126,6 +138,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
         ventana = VentanaPrincipal(bd)
+        if args.verificar_ui:
+            from reports.generador_pdf import LienzoPDF  # noqa: F401
+
+            ventana.close()
+            return 0
         bandeja = IconoBandeja(ventana)
         bandeja.show()
 

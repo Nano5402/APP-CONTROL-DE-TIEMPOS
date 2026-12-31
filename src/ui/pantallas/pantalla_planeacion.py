@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -38,6 +40,7 @@ from data.models import ItemPlaneacion
 from data.repositorios.catalogos import RepoCategorias
 from services.planeacion import ServicioPlaneacion, inicio_semana
 from ui.iconos import configurar_boton, obtener_icono
+from ui.pantallas.componente_macrotareas import PanelMacroTareas
 
 
 _DIAS_SEMANA_NOMBRES = [
@@ -53,6 +56,15 @@ _MESES_ES = [
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
 ]
+
+
+def _es_tema_oscuro_plan(widget: QWidget | None = None) -> bool:
+    if widget is not None:
+        win = widget.window()
+        if getattr(win, "_tema_actual", None) == "oscuro":
+            return True
+    app = QApplication.instance()
+    return bool(app is not None and "#0B132B" in (app.styleSheet() or ""))
 
 
 def _formatear_rango_semana(lunes: date) -> str:
@@ -92,17 +104,19 @@ class DialogoItemPlaneacion(QDialog):
         self.item = item
         self.setWindowTitle("Editar tarea de la semana" if item else "Nueva tarea para la semana")
         self.setMinimumWidth(480)
-        self.setStyleSheet(
-            "QDialog { background-color: #FFFFFF; } "
-            "QLabel { color: #0F172A; font-size: 12px; } "
-            "QLineEdit, QComboBox, QSpinBox { "
-            "  background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; "
-            "  padding: 6px 10px; font-size: 12px; min-height: 22px; color: #0F172A; "
-            "} "
-            "QLineEdit:focus, QComboBox:focus, QSpinBox:focus { "
-            "  border-color: #003D95; background-color: #FFFFFF; "
-            "}"
-        )
+        oscuro = _es_tema_oscuro_plan(parent)
+        if not oscuro:
+            self.setStyleSheet(
+                "QDialog { background-color: #FFFFFF; } "
+                "QLabel { color: #0F172A; font-size: 12px; } "
+                "QLineEdit, QComboBox, QSpinBox { "
+                "  background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; "
+                "  padding: 6px 10px; font-size: 12px; min-height: 22px; color: #0F172A; "
+                "} "
+                "QLineEdit:focus, QComboBox:focus, QSpinBox:focus { "
+                "  border-color: #003D95; background-color: #FFFFFF; "
+                "}"
+            )
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 18)
@@ -294,30 +308,32 @@ class TarjetaPlaneacion(QFrame):
         self.al_mover_dia = al_mover_dia
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        oscuro = _es_tema_oscuro_plan(parent)
 
-        # Color de acento semántico en el borde izquierdo
+        # Color de acento semántico en el borde izquierdo adaptable a claro/oscuro
         if item.completado:
-            color_borde = "#CBD5E1"
-            bg_card = "#F8FAFC"
+            color_borde = "#64748B" if oscuro else "#CBD5E1"
+            bg_card = "rgba(15, 23, 42, 0.55)" if oscuro else "#F8FAFC"
         elif item.prioridad == Prioridad.MAXIMA.value:
             color_borde = "#EF4444"
-            bg_card = "#FFFFFF"
+            bg_card = "rgba(30, 41, 69, 0.88)" if oscuro else "#FFFFFF"
         elif item.categoria and item.categoria.color:
             color_borde = item.categoria.color
-            bg_card = "#FFFFFF"
+            bg_card = "rgba(30, 41, 69, 0.88)" if oscuro else "#FFFFFF"
         else:
-            color_borde = "#003D95"
-            bg_card = "#FFFFFF"
+            color_borde = "#3B82F6" if oscuro else "#003D95"
+            bg_card = "rgba(30, 41, 69, 0.88)" if oscuro else "#FFFFFF"
 
+        borde_ext = "rgba(100, 116, 139, 0.45)" if oscuro else "#E2E8F0"
         self.setStyleSheet(
             f"TarjetaPlaneacion {{ "
             f"  background-color: {bg_card}; "
-            f"  border: 1px solid #E2E8F0; "
+            f"  border: 1px solid {borde_ext}; "
             f"  border-left: 3.5px solid {color_borde}; "
             f"  border-radius: 8px; "
             f"}} "
             f"TarjetaPlaneacion:hover {{ "
-            f"  border-color: #94A3B8; "
+            f"  border-color: #60A5FA; "
             f"  border-left: 3.5px solid {color_borde}; "
             f"}}"
         )
@@ -349,9 +365,11 @@ class TarjetaPlaneacion(QFrame):
         f.setStrikeOut(item.completado)
         self.lbl_titulo.setFont(f)
         if item.completado:
-            self.lbl_titulo.setStyleSheet("color: #94A3B8;")
+            self.lbl_titulo.setStyleSheet("color: #94A3B8; background: transparent;")
         else:
-            self.lbl_titulo.setStyleSheet("color: #0F172A;")
+            self.lbl_titulo.setStyleSheet(
+                f"color: {'#F1F5F9' if oscuro else '#0F172A'}; background: transparent;"
+            )
 
         fila_sup.addWidget(self.lbl_titulo, 1)
         layout.addLayout(fila_sup)
@@ -510,8 +528,40 @@ class PantallaPlaneacion(QWidget):
 
         layout_raiz = QVBoxLayout(self)
         layout_raiz.setContentsMargins(0, 0, 0, 0)
+        layout_raiz.setSpacing(0)
 
-        scroll = QScrollArea(self)
+        # 0. Barra superior de navegación por pestañas (Tablero Semanal vs. Proyectos & Macro-tareas)
+        self.barra_pestanas = QFrame(self)
+        self.barra_pestanas.setProperty("subcard", True)
+        lay_pestanas = QHBoxLayout(self.barra_pestanas)
+        lay_pestanas.setContentsMargins(10, 4, 10, 4)
+        lay_pestanas.setSpacing(6)
+
+        self.btn_tab_semanal = QPushButton("  Tablero Semanal", self.barra_pestanas)
+        self.btn_tab_semanal.setProperty("chip", True)
+        self.btn_tab_semanal.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_tab_semanal.setCheckable(True)
+        self.btn_tab_semanal.setChecked(True)
+        configurar_boton(self.btn_tab_semanal, "calendar", color="#3B82F6", tamano=14)
+
+        self.btn_tab_macro = QPushButton("  Proyectos && Macro-tareas", self.barra_pestanas)
+        self.btn_tab_macro.setProperty("chip", True)
+        self.btn_tab_macro.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_tab_macro.setCheckable(True)
+        self.btn_tab_macro.setChecked(False)
+        configurar_boton(self.btn_tab_macro, "rocket", color="#3B82F6", tamano=14)
+
+        self.btn_tab_semanal.clicked.connect(lambda: self._cambiar_tab(0))
+        self.btn_tab_macro.clicked.connect(lambda: self._cambiar_tab(1))
+
+        lay_pestanas.addWidget(self.btn_tab_semanal)
+        lay_pestanas.addWidget(self.btn_tab_macro)
+        lay_pestanas.addStretch()
+        layout_raiz.addWidget(self.barra_pestanas)
+
+        self.stacked = QStackedWidget(self)
+
+        scroll = QScrollArea(self.stacked)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet(
@@ -523,18 +573,9 @@ class PantallaPlaneacion(QWidget):
         layout.setContentsMargins(14, 10, 14, 10)
         layout.setSpacing(10)
 
-        # 1. Cabecera moderna y cinta de herramientas
+        # 1. Cabecera moderna y cinta de herramientas adaptable al tema
         card_cabecera = QFrame(cont_scroll)
-        card_cabecera.setObjectName("cardCabeceraPlaneacion")
-        card_cabecera.setStyleSheet(
-            "QFrame#cardCabeceraPlaneacion { "
-            "  background-color: #FFFFFF; "
-            "  border: 1px solid #E2E8F0; "
-            "  border-radius: 12px; "
-            "} "
-            "QLabel#tituloPantallaPlan { font-size: 16px; font-weight: 700; color: #003D95; } "
-            "QLabel#subtituloPlan { font-size: 11px; color: #64748B; }"
-        )
+        card_cabecera.setProperty("card", True)
         capa_cabecera = QVBoxLayout(card_cabecera)
         capa_cabecera.setContentsMargins(14, 10, 14, 10)
         capa_cabecera.setSpacing(10)
@@ -543,71 +584,58 @@ class PantallaPlaneacion(QWidget):
         fila_tit = QHBoxLayout()
         fila_tit.setSpacing(10)
 
-        # Badge icono
         lbl_ico = QLabel(card_cabecera)
         lbl_ico.setFixedSize(36, 36)
         lbl_ico.setStyleSheet(
-            "background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 9px;"
+            "background-color: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 9px;"
         )
         lbl_ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lbl_ico.setPixmap(obtener_icono("calendar", color="#003D95", tamano=20).pixmap(20, 20))
+        lbl_ico.setPixmap(obtener_icono("calendar", color="#3B82F6", tamano=20).pixmap(20, 20))
         fila_tit.addWidget(lbl_ico)
 
         col_textos = QVBoxLayout()
         col_textos.setSpacing(1)
         lbl_tit = QLabel("Planeación Semanal", card_cabecera)
-        lbl_tit.setObjectName("tituloPantallaPlan")
+        lbl_tit.setStyleSheet("font-size: 16px; font-weight: 700; background: transparent;")
         lbl_sub = QLabel(
             "Tablero de equipo para planificar la semana y trasladar tareas a tu cronómetro.",
             card_cabecera,
         )
-        lbl_sub.setObjectName("subtituloPlan")
+        lbl_sub.setObjectName("subtitulo")
         col_textos.addWidget(lbl_tit)
         col_textos.addWidget(lbl_sub)
         fila_tit.addLayout(col_textos, 1)
 
-        # Segmented Control de Navegación de Semana
         cont_nav = QFrame(card_cabecera)
-        cont_nav.setStyleSheet(
-            "QFrame { background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 2px; }"
-        )
+        cont_nav.setProperty("subcard", True)
         layout_nav = QHBoxLayout(cont_nav)
-        layout_nav.setContentsMargins(3, 2, 3, 2)
+        layout_nav.setContentsMargins(4, 2, 4, 2)
         layout_nav.setSpacing(4)
 
         self.btn_ant_sem = QPushButton("◀", cont_nav)
+        self.btn_ant_sem.setProperty("rol", "secundario")
+        self.btn_ant_sem.setProperty("compact", True)
         self.btn_ant_sem.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_ant_sem.setToolTip("Semana anterior")
-        self.btn_ant_sem.setStyleSheet(
-            "QPushButton { background: transparent; border: none; font-size: 11px; font-weight: 700; "
-            "color: #475569; padding: 3px 7px; border-radius: 4px; } "
-            "QPushButton:hover { background-color: #E2E8F0; color: #003D95; }"
-        )
         self.btn_ant_sem.clicked.connect(self._semana_anterior)
 
         self.lbl_rango_semana = QLabel("", cont_nav)
         self.lbl_rango_semana.setStyleSheet(
-            "font-weight: 700; font-size: 11.5px; color: #003D95; padding: 0 6px;"
+            "font-weight: 700; font-size: 11.5px; padding: 0 6px; background: transparent;"
         )
 
         self.btn_sig_sem = QPushButton("▶", cont_nav)
+        self.btn_sig_sem.setProperty("rol", "secundario")
+        self.btn_sig_sem.setProperty("compact", True)
         self.btn_sig_sem.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_sig_sem.setToolTip("Semana siguiente")
-        self.btn_sig_sem.setStyleSheet(
-            "QPushButton { background: transparent; border: none; font-size: 11px; font-weight: 700; "
-            "color: #475569; padding: 3px 7px; border-radius: 4px; } "
-            "QPushButton:hover { background-color: #E2E8F0; color: #003D95; }"
-        )
         self.btn_sig_sem.clicked.connect(self._semana_siguiente)
 
         self.btn_esta_sem = QPushButton("Esta semana", cont_nav)
+        self.btn_esta_sem.setProperty("rol", "secundario")
+        self.btn_esta_sem.setProperty("compact", True)
         self.btn_esta_sem.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_esta_sem.setToolTip("Ir a la semana actual")
-        self.btn_esta_sem.setStyleSheet(
-            "QPushButton { background-color: #FFFFFF; border: 1px solid #CBD5E1; font-size: 10.5px; "
-            "font-weight: 600; color: #0F172A; padding: 2px 7px; border-radius: 4px; } "
-            "QPushButton:hover { background-color: #EFF6FF; color: #003D95; border-color: #003D95; }"
-        )
         self.btn_esta_sem.clicked.connect(self._ir_esta_semana)
 
         layout_nav.addWidget(self.btn_ant_sem)
@@ -616,13 +644,9 @@ class PantallaPlaneacion(QWidget):
         layout_nav.addWidget(self.btn_esta_sem)
         fila_tit.addWidget(cont_nav)
 
-        self.btn_nueva_tarea = QPushButton("  + Agregar tarea", card_cabecera)
+        self.btn_nueva_tarea = QPushButton("  Agregar tarea", card_cabecera)
+        self.btn_nueva_tarea.setProperty("compact", True)
         self.btn_nueva_tarea.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_nueva_tarea.setStyleSheet(
-            "QPushButton { background-color: #003D95; color: #FFFFFF; font-weight: 700; "
-            "font-size: 12px; border-radius: 7px; padding: 6px 14px; border: none; } "
-            "QPushButton:hover { background-color: #002D70; }"
-        )
         configurar_boton(self.btn_nueva_tarea, "plus", color="#FFFFFF", tamano=13)
         self.btn_nueva_tarea.clicked.connect(lambda: self.accion_nueva_tarea())
         fila_tit.addWidget(self.btn_nueva_tarea)
@@ -633,48 +657,26 @@ class PantallaPlaneacion(QWidget):
         fila_controles = QHBoxLayout()
         fila_controles.setSpacing(6)
 
-        # Buscador en vivo
         self.txt_buscar = QLineEdit(card_cabecera)
-        self.txt_buscar.setPlaceholderText("🔍 Filtrar tareas...")
+        self.txt_buscar.setPlaceholderText("Filtrar tareas...")
         self.txt_buscar.setClearButtonEnabled(True)
-        self.txt_buscar.setFixedWidth(160)
-        self.txt_buscar.setStyleSheet(
-            "QLineEdit { background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; "
-            "padding: 4px 8px; font-size: 11px; color: #0F172A; } "
-            "QLineEdit:focus { border-color: #003D95; background-color: #FFFFFF; }"
-        )
+        self.txt_buscar.setFixedWidth(165)
         self.txt_buscar.textChanged.connect(lambda _t: self.refrescar())
         fila_controles.addWidget(self.txt_buscar)
 
-        # Filtro Responsable
         self.combo_filtro_resp = QComboBox(card_cabecera)
-        self.combo_filtro_resp.setMinimumWidth(130)
-        self.combo_filtro_resp.setStyleSheet(
-            "QComboBox { background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; "
-            "padding: 4px 8px; font-size: 11px; color: #0F172A; } "
-            "QComboBox:focus { border-color: #003D95; }"
-        )
+        self.combo_filtro_resp.setMinimumWidth(135)
         self.combo_filtro_resp.currentIndexChanged.connect(lambda _i: self.refrescar())
         fila_controles.addWidget(self.combo_filtro_resp)
 
-        # Filtro Estado
         self.combo_filtro_est = QComboBox(card_cabecera)
-        self.combo_filtro_est.setStyleSheet(
-            "QComboBox { background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; "
-            "padding: 4px 8px; font-size: 11px; color: #0F172A; } "
-            "QComboBox:focus { border-color: #003D95; }"
-        )
         self.combo_filtro_est.addItem("Todas", "todas")
         self.combo_filtro_est.addItem("Pendientes", "pendientes")
         self.combo_filtro_est.addItem("Completadas", "completadas")
         self.combo_filtro_est.currentIndexChanged.connect(lambda _i: self.refrescar())
         fila_controles.addWidget(self.combo_filtro_est)
 
-        # Toggle Sábado (permite aprovechar más ancho entre semana)
         self.chk_sabado = QCheckBox("Incluir sábado", card_cabecera)
-        self.chk_sabado.setStyleSheet(
-            "QCheckBox { font-size: 11px; color: #475569; font-weight: 500; margin-left: 4px; }"
-        )
         self.chk_sabado.toggled.connect(lambda _c: self.refrescar())
         fila_controles.addWidget(self.chk_sabado)
 
@@ -720,10 +722,35 @@ class PantallaPlaneacion(QWidget):
         layout.addWidget(self.cont_columnas, 1)
 
         scroll.setWidget(cont_scroll)
-        layout_raiz.addWidget(scroll)
+        self.stacked.addWidget(scroll)
 
-        self._cargar_filtro_responsables()
-        self.refrescar()
+        self.panel_macrotareas = PanelMacroTareas(
+            self.bd,
+            al_trabajar_en_hoy=self.al_pasar_a_plan,
+            parent=self.stacked,
+        )
+        self.stacked.addWidget(self.panel_macrotareas)
+
+        layout_raiz.addWidget(self.stacked, 1)
+
+        self._cargado: bool = False
+
+    def _cambiar_tab(self, index: int) -> None:
+        self.btn_tab_semanal.setChecked(index == 0)
+        self.btn_tab_macro.setChecked(index == 1)
+        self.stacked.setCurrentIndex(index)
+        if index == 1:
+            self.panel_macrotareas.refrescar()
+        else:
+            self.refrescar()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self._cargar_filtro_responsables()
+            self.refrescar()
+        if hasattr(self, "panel_macrotareas"):
+            self.panel_macrotareas.refrescar()
 
     def _semana_anterior(self) -> None:
         self.fecha_lunes_actual -= timedelta(days=7)
@@ -754,6 +781,10 @@ class PantallaPlaneacion(QWidget):
 
     def refrescar(self) -> None:
         """Carga y dibuja las columnas del tablero ajustadas con diseño moderno."""
+        self._cargado = True
+        if hasattr(self, "stacked") and self.stacked.currentIndex() == 1:
+            self.panel_macrotareas.refrescar()
+            return
         self.lbl_rango_semana.setText(_formatear_rango_semana(self.fecha_lunes_actual))
 
         resp_filtro = self.combo_filtro_resp.currentData() or None
@@ -849,22 +880,26 @@ class PantallaPlaneacion(QWidget):
         col_frame = QFrame(self.cont_columnas)
         col_frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding)
         col_frame.setMinimumWidth(130)
+        oscuro = _es_tema_oscuro_plan(self)
 
-        # Estilo de columna (resaltado elegante para HOY)
+        # Estilo de columna (resaltado elegante para HOY adaptable a modo claro y oscuro)
         if es_hoy:
+            bg_col = "rgba(30, 58, 138, 0.32)" if oscuro else "#F0F7FF"
+            bd_col = "#3B82F6" if oscuro else "#003D95"
             col_frame.setStyleSheet(
-                "QFrame { background-color: #F0F7FF; border: 1.5px solid #003D95; border-radius: 10px; }"
+                f"QFrame {{ background-color: {bg_col}; border: 1.5px solid {bd_col}; border-radius: 10px; }}"
             )
         else:
+            bg_col = "rgba(19, 29, 53, 0.72)" if oscuro else "#F8FAFC"
+            bd_col = "rgba(100, 116, 139, 0.38)" if oscuro else "#E2E8F0"
             col_frame.setStyleSheet(
-                "QFrame { background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; }"
+                f"QFrame {{ background-color: {bg_col}; border: 1px solid {bd_col}; border-radius: 10px; }}"
             )
 
         layout_col = QVBoxLayout(col_frame)
         layout_col.setContentsMargins(7, 7, 7, 7)
         layout_col.setSpacing(6)
 
-        # Header de la columna
         fila_h = QHBoxLayout()
         fila_h.setSpacing(4)
         fila_h.setContentsMargins(2, 2, 2, 4)
@@ -876,9 +911,10 @@ class PantallaPlaneacion(QWidget):
         fila_nom.setSpacing(4)
         fila_nom.setContentsMargins(0, 0, 0, 0)
 
+        color_nom = ("#60A5FA" if es_hoy else "#F1F5F9") if oscuro else ("#003D95" if es_hoy else "#0F172A")
         lbl_nombre = QLabel(f"<b>{titulo}</b>", col_frame)
         lbl_nombre.setStyleSheet(
-            f"font-size: 12.5px; color: {'#003D95' if es_hoy else '#0F172A'}; background: transparent; border: none;"
+            f"font-size: 12.5px; color: {color_nom}; background: transparent; border: none;"
         )
         fila_nom.addWidget(lbl_nombre)
 

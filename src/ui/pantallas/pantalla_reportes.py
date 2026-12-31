@@ -163,9 +163,15 @@ class PantallaReportes(QWidget):
         layout.addStretch()
         scroll.setWidget(cont_scroll)
         layout_ext.addWidget(scroll)
-        self.refrescar()
+        self._cargado: bool = False
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
 
     def refrescar(self) -> None:
+        self._cargado = True
         with self.bd.sesion() as s:
             categorias = RepoCategorias(s).listar_activas()
             solicitantes = RepoSolicitantes(s).listar_activos()

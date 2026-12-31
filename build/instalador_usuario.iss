@@ -7,7 +7,7 @@
 
 #define NombreApp "Control de Tiempos — Gente Util"
 #define NombreCorto "ControlTiempos"
-#define VersionApp "1.0.0"
+#define VersionApp "1.3.0"
 #define EmpresaApp "Gente Util"
 #define EjecutableApp "ControlTiempos.exe"
 
@@ -16,12 +16,15 @@ AppId={{8D4F69C2-71B3-4E5A-9C1E-43F063A9B4FB}
 AppName={#NombreApp}
 AppVersion={#VersionApp}
 AppPublisher={#EmpresaApp}
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=..\src\assets\icono_app.ico
 DefaultDirName={localappdata}\Programs\{#NombreCorto}
 DefaultGroupName={#NombreApp}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 OutputDir=..\dist
-OutputBaseFilename=Instalador-{#NombreCorto}-v{#VersionApp}-Usuario
+OutputBaseFilename=Control_de_Tiempos_Gente_Util_PC_x64_Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

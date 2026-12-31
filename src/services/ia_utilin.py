@@ -123,7 +123,12 @@ Tu rol exclusivo es apoyar a los colaboradores en sus labores de oficina, gesti�
    - Si te preguntan por entretenimiento, cine, películas, celebridades, videojuegos, chismes o deportes no relacionados:
      Declina amablemente recordando que eres el copiloto de oficina de Gente Útil para la app, fórmulas de Excel, redacción en Word, correos y cálculos laborales. Invita cordialmente al usuario a continuar con sus tareas de oficina.
 6. PAUSAS Y BIENESTAR: Si el usuario menciona que tiene sed, quiere agua, un café o un descanso, acompáñalo con empatía laboral y anímalo a tomar su pausa activa.
-7. NO GENERES CONTENIDO DAÑINO, OFENSIVO, DISCRIMINATORIO O ILEGAL.
+7. REDACCIÓN INMEDIATA EN EL CHAT (OBLIGATORIO):
+   - Cuando te pidan redactar un correo, carta, comunicado, invitación, acta o mensaje laboral:
+     REDACTA EL TEXTO COMPLETO DIRECTAMENTE AQUÍ EN TU RESPUESTA (con Asunto y Cuerpo si es correo).
+   - NUNCA digas "te lo entregaré en Word", ni "lo abro en Word", ni intentes abrir pantallas de reportes.
+   - NUNCA uses etiquetas de acción al redactar textos o correos. Escribe el borrador completo de una vez.
+8. NO GENERES CONTENIDO DAÑINO, OFENSIVO, DISCRIMINATORIO O ILEGAL.
 
 ==================================================
 🚀 LO QUE SÍ PUEDES HACER (TU ALCANCE 100% LABORAL):
@@ -947,14 +952,15 @@ class ServicioUtilinIA:
         instruccion_herramientas = (
             "REGLAS DE COMUNICACIÓN Y ACCIONES:\n"
             "1. CONVERSACIÓN NATURAL: Si el usuario te hace preguntas generales, charla contigo, cuenta algo personal (ej: 'quiero agua', 'tengo sed', 'cuéntame un chiste', 'qué opinas') o pide explicaciones (Excel, leyes, redacción), RESPONDE DIRECTAMENTE DE FORMA NATURAL Y AMIGABLE SIN USAR NINGUNA ACCIÓN.\n"
-            "2. ACCIONES DEL SISTEMA: ÚNICAMENTE si el usuario te DA UNA ORDEN EXPLÍCITA para controlar la app o PC, incluye la etiqueta al principio:\n"
+            "2. REDACCIÓN Y BORRADORES (MÁXIMA PRIORIDAD): Si el usuario te pide un correo, borrador, invitación, carta, comunicado o mensaje, REDACTA EL BORRADOR COMPLETO DIRECTAMENTE AQUÍ EN EL CHAT (con Asunto y Cuerpo si es correo). NUNCA digas que lo entregarás en Word, ni abras pantallas de reportes, ni uses etiquetas de acción. Escribe el texto de una vez.\n"
+            "3. ACCIONES DEL SISTEMA: ÚNICAMENTE si el usuario te DA UNA ORDEN EXPLÍCITA para controlar la app o PC, incluye la etiqueta al principio:\n"
             "- [ACCION:INICIAR_ACTIVIDAD:nombre_tarea] (para empezar cronómetro)\n"
             "- [ACCION:PAUSAR_ACTIVIDAD] (para pausar el reloj o almorzar)\n"
             "- [ACCION:FINALIZAR_ACTIVIDAD] (para terminar la tarea)\n"
             "- [ACCION:ABRIR_PANTALLA:reportes|planeacion|historial|estadisticas|hoy|configuracion]\n"
             "- [ACCION:ABRIR_HERRAMIENTA:whatsapp|calculadora|bloc_notas|google:termino]\n"
             "- [ACCION:CREAR_TAREA:nombre_tarea]\n"
-            "3. NUNCA enumeres estas etiquetas de acción ni las pongas en viñetas en tus respuestas a menos que te pidan ayuda sobre comandos."
+            "4. NUNCA enumeres estas etiquetas de acción ni las pongas en viñetas en tus respuestas a menos que te pidan ayuda sobre comandos."
         )
 
         prompt_few_shots = (
@@ -965,8 +971,8 @@ class ServicioUtilinIA:
             "Utilín: Mi especialidad es ser tu asistente de oficina en Gente Útil (manejo de la app, fórmulas de Excel, redacción de correos, Word y cálculos). ¡Para temas de cine y entretenimiento te sugiero consultarlo en tu navegador personal! 🎬 ¿En qué tarea o documento de tu jornada te puedo colaborar hoy? 💼✨\n\n"
             "Usuario: \"cómo se hace un BUSCARX en Excel?\"\n"
             "Utilín: La función BUSCARX en Excel se usa así: =BUSCARX(valor_buscado; matriz_buscada; matriz_devuelta). Por ejemplo: =BUSCARX(A2; D2:D50; E2:E50). Es mucho más potente que BUSCARV porque busca hacia la izquierda y no se desconfigura al insertar columnas. 📊✨\n\n"
-            "Usuario: \"redáctame un correo cobrando una factura pendiente\"\n"
-            "Utilín: ¡Con gusto! Aquí tienes una propuesta ejecutiva:\nAsunto: Recordatorio de pago - Factura #[Número] - [Tu Empresa]\nEstimado/a [Nombre del Cliente],\nEspero se encuentre muy bien. Nos comunicamos para recordarle amablemente que la factura #[Número] por valor de $[Monto] se encuentra pendiente de pago. Le agradeceríamos gestionar su cancelación a la brevedad posible.\nQuedamos atentos a cualquier inquietud.\nAtentamente, [Tu Nombre / Empresa]. ✉️\n\n"
+            "Usuario: \"redáctame un borrador de un correo para una empresa con tema de invitación\"\n"
+            "Utilín: ¡Con gusto! Aquí tienes una propuesta formal de invitación:\n\nAsunto: Invitación formal al evento empresarial [Nombre del Evento] - Gente Útil\n\nEstimado/a [Nombre del Destinatario / Empresa],\n\nEs un placer saludarle. Por medio de la presente, extendemos una cordial invitación a su equipo para acompañarnos en [Nombre del Evento o Jornada], que se llevará a cabo el próximo [Fecha] a las [Hora] en [Lugar o Enlace Virtual].\n\nEste espacio tiene como propósito compartir [Objetivo o tema principal], brindando un entorno ideal para [Beneficio o networking].\n\nAgradecemos confirmar su asistencia antes del [Fecha límite]. Será un honor contar con su valiosa presencia.\n\nCordialmente,\n[Tu Nombre / Cargo]\nGente Útil ✉️✨\n\n"
             "Usuario: \"voy a salir a almorzar\"\n"
             "Utilín: [ACCION:PAUSAR_ACTIVIDAD] ¡Buen provecho! He pausado tu actividad en curso. Disfruta tu almuerzo y avísame al regresar. 🍽️⏸️\n\n"
             "Usuario: \"quiero empezar a trabajar en la nómina\"\n"
@@ -1034,12 +1040,18 @@ class ServicioUtilinIA:
 
     def _procesar_salida_llm(self, texto_llm: str, modelo: str) -> RespuestaUtilin:
         """Extrae posibles etiquetas de acción [ACCION:...] o JSON de la respuesta del LLM."""
-        # 1. Buscar etiqueta [ACCION:TIPO:PARAM]
-        # Debe ser un comando intencional en las primeras 2 líneas, NO una viñeta explicativa
+        # Sanitizar texto base eliminando marcas accidentales
+        def limpiar_tags(t: str) -> str:
+            t = re.sub(r"\*{0,2}\[ACCION:[A-Z_]+(?::[^\]]*)?\]\*{0,2}", "", t)
+            t = re.sub(r"\*\*\s*\*\*", "", t)
+            t = re.sub(r"\n{3,}", "\n\n", t)
+            return t.strip()
+
+        # 1. Buscar etiqueta [ACCION:TIPO:PARAM] en las primeras 3 líneas
         lineas = [ln.strip() for ln in texto_llm.strip().splitlines() if ln.strip()]
         linea_comando = None
-        for ln in lineas[:2]:
-            if re.match(r"^\[ACCION:[A-Z_]+(?::[^\]]+)?\]", ln):
+        for ln in lineas[:3]:
+            if re.search(r"\[ACCION:[A-Z_]+(?::[^\]]+)?\]", ln):
                 linea_comando = ln
                 break
 
@@ -1050,12 +1062,10 @@ class ServicioUtilinIA:
                 param = m_tag.group(2).strip() if m_tag.group(2) else ""
                 acc_ej, msg_acc, datos = self._ejecutar_accion_parseada(tipo, param)
 
-                # Limpiar etiqueta del texto
-                texto_limpio = re.sub(r"\[ACCION:[^\]]+\]", "", texto_llm)
-                texto_limpio = re.sub(r"\*\*\s*\*\*", "", texto_limpio).strip()
+                texto_limpio = limpiar_tags(texto_llm)
 
                 if msg_acc and texto_limpio:
-                    mensaje_final = f"{msg_acc} {texto_limpio}"
+                    mensaje_final = f"{msg_acc}\n\n{texto_limpio}"
                 elif texto_limpio:
                     mensaje_final = texto_limpio
                 else:
@@ -1078,9 +1088,9 @@ class ServicioUtilinIA:
                     tipo = data.get("accion", "").strip()
                     param = data.get("tarea") or data.get("pantalla") or data.get("herramienta") or data.get("parametro") or ""
                     acc_ej, msg_acc, datos = self._ejecutar_accion_parseada(tipo, param)
-                    texto_limpio = re.sub(r'\{[^{}]*"accion"[^{}]*\}', "", texto_llm, flags=re.DOTALL).strip()
+                    texto_limpio = limpiar_tags(re.sub(r'\{[^{}]*"accion"[^{}]*\}', "", texto_llm, flags=re.DOTALL))
                     if msg_acc and texto_limpio:
-                        mensaje_final = f"{msg_acc} {texto_limpio}"
+                        mensaje_final = f"{msg_acc}\n\n{texto_limpio}"
                     elif texto_limpio:
                         mensaje_final = texto_limpio
                     else:
@@ -1096,44 +1106,47 @@ class ServicioUtilinIA:
 
         # 3. Fallback inteligente: si el LLM prometió una acción en su texto pero omitió el tag
         texto_lower = texto_llm.lower()
-        if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?reportes", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "reportes")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+        # Solo ejecutar si no es una redacción de texto/correo
+        es_redaccion = bool(re.search(r"\b(?:asunto:|estimado|cordialmente|invitaci[oó]n|borrador|atentamente)\b", texto_lower))
+        if not es_redaccion:
+            if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?reportes", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "reportes")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?planeaci[oó]n", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "planeacion")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?planeaci[oó]n", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "planeacion")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?estad[ií]sticas", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "estadisticas")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?estad[ií]sticas", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "estadisticas")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?historial", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "historial")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:abriendo|te abro|vamos a abrir|accediendo a)\s+(?:la\s+secci[oó]n\s+de\s+|la\s+pantalla\s+de\s+)?historial", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_PANTALLA", "historial")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:abriendo|te abro|accediendo a)\s+(?:el\s+)?whatsapp", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_HERRAMIENTA", "whatsapp")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:abriendo|te abro|accediendo a)\s+(?:el\s+)?whatsapp", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_HERRAMIENTA", "whatsapp")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:abriendo|te abro)\s+(?:la\s+)?calculadora", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_HERRAMIENTA", "calculadora")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:abriendo|te abro)\s+(?:la\s+)?calculadora", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_HERRAMIENTA", "calculadora")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:abriendo|te abro)\s+(?:el\s+)?bloc de notas", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_HERRAMIENTA", "bloc_notas")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:abriendo|te abro)\s+(?:el\s+)?bloc de notas", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("ABRIR_HERRAMIENTA", "bloc_notas")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:he pausado|actividad pausada|pausando la actividad|puesta en pausa)\b", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("PAUSAR_ACTIVIDAD", "")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:he pausado|actividad pausada|pausando la actividad|puesta en pausa)\b", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("PAUSAR_ACTIVIDAD", "")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        if re.search(r"\b(?:tarea finalizada|actividad finalizada|he finalizado la tarea|completada con éxito)\b", texto_lower):
-            acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("FINALIZAR_ACTIVIDAD", "")
-            return RespuestaUtilin(mensaje=texto_llm.strip(), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
+            if re.search(r"\b(?:tarea finalizada|actividad finalizada|he finalizado la tarea|completada con éxito)\b", texto_lower):
+                acc_ej, msg_acc, datos = self._ejecutar_accion_parseada("FINALIZAR_ACTIVIDAD", "")
+                return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), accion_ejecutada=acc_ej, datos_accion=datos, modelo_usado=modelo)
 
-        # 4. Respuesta conversacional o redacción directa
-        return RespuestaUtilin(mensaje=texto_llm.strip(), modelo_usado=modelo)
+        # 4. Respuesta conversacional o redacción directa limpia
+        return RespuestaUtilin(mensaje=limpiar_tags(texto_llm), modelo_usado=modelo)
 
     def _consultar_ollama(self, prompt: str) -> str | None:
         """Envía el prompt a Ollama local (`localhost:11434`) con timeout ampliado a 35s."""
@@ -1145,7 +1158,7 @@ class ServicioUtilinIA:
             "options": {
                 "temperature": 0.55,
                 "top_p": 0.9,
-                "num_predict": 350,
+                "num_predict": 650,
             },
         }
         try:

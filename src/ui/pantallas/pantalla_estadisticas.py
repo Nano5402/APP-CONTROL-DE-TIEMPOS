@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, QPointF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QDateEdit,
@@ -53,25 +53,35 @@ class GraficoTendenciaWidget(QWidget):
 
         ancho = self.width()
         alto = self.height()
-        margen_izq = 44
-        margen_der = 20
-        margen_sup = 20
+        margen_izq = 46
+        margen_der = 22
+        margen_sup = 24
         margen_inf = 30
 
         area_w = max(10, ancho - margen_izq - margen_der)
         area_h = max(10, alto - margen_sup - margen_inf)
 
-        # Guías horizontales (0%, 60%, 85%, 100%)
-        pen_guia = QPen(QColor("#CBD5E1"), 1, Qt.PenStyle.DashLine)
-        for nivel in (0, 60, 85, 100):
+        win = self.window()
+        es_oscuro = getattr(win, "_tema_actual", "") == "oscuro"
+        color_texto = QColor("#94A3B8" if es_oscuro else "#64748B")
+        color_linea = QColor("#60A5FA" if es_oscuro else "#003D95")
+
+        # Guías horizontales semánticas (0%, 60% aceptable, 85% excelente, 100%)
+        for nivel, c_hex in (
+            (0, "#475569" if es_oscuro else "#CBD5E1"),
+            (60, "#F59E0B"),
+            (85, "#16A34A"),
+            (100, "#475569" if es_oscuro else "#CBD5E1"),
+        ):
             y = margen_sup + area_h * (1.0 - nivel / 100.0)
+            pen_guia = QPen(QColor(c_hex), 1.1 if nivel in (60, 85) else 1.0, Qt.PenStyle.DashLine)
             p.setPen(pen_guia)
             p.drawLine(int(margen_izq), int(y), int(margen_izq + area_w), int(y))
-            p.setPen(QColor("#64748B"))
+            p.setPen(QColor(c_hex) if nivel in (60, 85) else color_texto)
             p.drawText(4, int(y + 4), f"{nivel}%")
 
         if not self.puntos:
-            p.setPen(QColor("#64748B"))
+            p.setPen(color_texto)
             p.drawText(
                 self.rect(),
                 Qt.AlignmentFlag.AlignCenter,
@@ -88,20 +98,42 @@ class GraficoTendenciaWidget(QWidget):
             y = margen_sup + area_h * (1.0 - val / 100.0)
             coords.append(QPointF(x, y))
 
-        # Línea de tendencia
-        pen_linea = QPen(QColor("#2563EB"), 2.5)
+        # Área sombreada bajo la curva
+        if len(coords) >= 2:
+            y_base = margen_sup + area_h
+            area_path = QPainterPath()
+            area_path.moveTo(coords[0].x(), y_base)
+            for c in coords:
+                area_path.lineTo(c.x(), c.y())
+            area_path.lineTo(coords[-1].x(), y_base)
+            area_path.closeSubpath()
+
+            grad = QLinearGradient(0, margen_sup, 0, y_base)
+            c_top = QColor(color_linea)
+            c_top.setAlpha(65 if es_oscuro else 48)
+            c_bot = QColor(color_linea)
+            c_bot.setAlpha(4)
+            grad.setColorAt(0.0, c_top)
+            grad.setColorAt(1.0, c_bot)
+            p.fillPath(area_path, grad)
+
+        # Línea de tendencia suave
+        pen_linea = QPen(color_linea, 2.6)
+        pen_linea.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen_linea.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         p.setPen(pen_linea)
         for a, b in zip(coords, coords[1:]):
             p.drawLine(a, b)
 
         # Puntos y etiquetas
         for i, (coord, pt) in enumerate(zip(coords, self.puntos)):
-            p.setBrush(QColor("#2563EB"))
-            p.setPen(QColor("#FFFFFF"))
+            p.setBrush(color_linea)
+            p.setPen(QPen(QColor("#0F172A" if es_oscuro else "#FFFFFF"), 1.6))
             p.drawEllipse(coord, 4.5, 4.5)
-            p.setPen(QColor("#475569"))
+            p.setPen(color_texto)
             if n <= 10 or i in (0, n - 1, n // 2):
                 p.drawText(int(coord.x() - 18), int(alto - 8), pt.etiqueta)
+                p.drawText(int(coord.x() - 14), int(max(13, coord.y() - 7)), f"{pt.productividad_pct:.0f}%")
 
         p.end()
 
@@ -231,10 +263,15 @@ class PantallaEstadisticas(QWidget):
 
         scroll.setWidget(cont_scroll)
         layout_ext.addWidget(scroll)
+        self._cargado: bool = False
 
-        self.refrescar()
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
 
     def refrescar(self) -> None:
+        self._cargado = True
         desde = self.dt_desde.date().toPython()
         hasta = self.dt_hasta.date().toPython()
         escala = str(self.combo_escala.currentData())

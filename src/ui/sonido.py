@@ -1,17 +1,16 @@
 """Reproducción y personalización de sonidos de notificación (estilo teléfono) (RF-04).
 
-Soluciona las limitaciones del viejo ``winsound.Beep`` (silenciado en audífonos
-Bluetooth por su latencia de activación y sin control de volumen ni tonos):
-
+Soluciona las limitaciones del viejo ``winsound.Beep`` y los cortes en audífonos Bluetooth:
 - Incluye 6 tonos agradables estilo smartphone en formato WAV (44.1 kHz) con
-  pre-activación suave de flujo audio para que audífonos inalámbricos (ej. AirPods)
-  y parlantes reproduzcan siempre el aviso completo desde la primera nota.
+  pre-activación extendida (190 ms) y doble frase armónica (~1.4–1.8 s) para que
+  audífonos inalámbricos (ej. AirPods Pro) y parlantes reproduzcan siempre el aviso
+  completo sin perder las primeras notas.
 - Reproduce mediante ``PySide6.QtMultimedia`` (``QMediaPlayer`` + ``QAudioOutput``)
-  soportando ``.mp3``, ``.wav``, ``.ogg``, ``.m4a``, ``.aac``, ``.flac`` y ``.wma``,
-  con ajuste real de volumen (0–100 %) y selección automática del dispositivo de
-  salida activo en Windows.
-- Permite a cada usuario importar y asignar sus propios archivos de audio por tipo
-  de notificación, guardando una copia portátil en ``carpeta_datos()/sonidos``.
+  detectando cambios dinámicos de dispositivo de audio en Windows, con respaldo
+  automático a ``winsound.PlaySound`` si el backend multimedia falla.
+- Permite configurar un sonido independiente para cada tipo de notificación
+  (incluyendo Recordatorios Programados de prioridad Alta, Media y Baja) o subir
+  archivos propios (``.mp3``, ``.wav``, ``.ogg``, ``.m4a``, ``.aac``, ``.flac``, ``.wma``).
 """
 
 from __future__ import annotations
@@ -57,58 +56,81 @@ TONOS_INTEGRADOS: tuple[DefinicionTono, ...] = (
     DefinicionTono(
         codigo="gotita",
         etiqueta="Gotita Cristalina (Predeterminado)",
-        descripcion="Doble nota limpia y fresca estilo marimba",
-        notas=((783.99, 0.00, 0.30), (1046.50, 0.14, 0.50)),
+        descripcion="Doble motivo limpio y fresco estilo marimba",
+        notas=(
+            (783.99, 0.00, 0.32),
+            (1046.50, 0.15, 0.48),
+            (783.99, 0.72, 0.30),
+            (1174.66, 0.87, 0.55),
+        ),
     ),
     DefinicionTono(
         codigo="acorde",
         etiqueta="Acorde Ejecutivo",
-        descripcion="Trino ascendente de 4 notas tipo teléfono moderno",
+        descripcion="Arpegio ascendente cálido tipo teléfono moderno",
         notas=(
-            (523.25, 0.00, 0.28),
-            (659.25, 0.11, 0.32),
-            (783.99, 0.22, 0.40),
-            (1046.50, 0.33, 0.58),
+            (523.25, 0.00, 0.30),
+            (659.25, 0.12, 0.34),
+            (783.99, 0.24, 0.40),
+            (1046.50, 0.36, 0.65),
+            (1318.51, 0.78, 0.62),
         ),
     ),
     DefinicionTono(
         codigo="campana",
         etiqueta="Campana Suave",
-        descripcion="Timbre cristalino con armónicos suaves",
-        notas=((880.00, 0.00, 0.88), (1318.51, 0.02, 0.72)),
+        descripcion="Doble timbre cristalino con resonancia armónica",
+        notas=(
+            (880.00, 0.00, 0.78),
+            (1318.51, 0.02, 0.66),
+            (1046.50, 0.68, 0.86),
+            (1567.98, 0.70, 0.72),
+        ),
     ),
     DefinicionTono(
         codigo="pulso",
         etiqueta="Pulso Moderno",
-        descripcion="Doble toque rítmico discreto para oficina",
+        descripcion="Secuencia rítmica clara y discreta para oficina",
         notas=(
             (698.46, 0.00, 0.22),
-            (698.46, 0.17, 0.22),
-            (932.33, 0.34, 0.45),
+            (698.46, 0.18, 0.22),
+            (932.33, 0.36, 0.44),
+            (698.46, 0.88, 0.22),
+            (1046.50, 1.06, 0.48),
         ),
     ),
     DefinicionTono(
         codigo="alerta",
         etiqueta="Aviso Enérgico",
-        descripcion="Secuencia clara ideal cuando falta respuesta o es hora de salida",
+        descripcion="Llamado doble ideal para recordatorios de prioridad Alta",
         notas=(
             (987.77, 0.00, 0.20),
-            (1174.66, 0.16, 0.20),
-            (1318.51, 0.32, 0.34),
-            (1318.51, 0.54, 0.48),
+            (1174.66, 0.15, 0.20),
+            (1318.51, 0.30, 0.34),
+            (1318.51, 0.52, 0.40),
+            (987.77, 1.00, 0.20),
+            (1174.66, 1.15, 0.20),
+            (1567.98, 1.30, 0.52),
         ),
     ),
     DefinicionTono(
         codigo="brisa",
         etiqueta="Brisa Zen",
-        descripcion="Dos notas cálidas y relajadas",
-        notas=((440.00, 0.00, 0.46), (554.37, 0.19, 0.65)),
+        descripcion="Intervalos cálidos y relajados",
+        notas=(
+            (440.00, 0.00, 0.48),
+            (554.37, 0.20, 0.60),
+            (659.25, 0.68, 0.75),
+        ),
     ),
 )
 
 CODIGO_SILENCIO = "silencio"
 
 TONOS_DEFECTO_POR_CLAVE: dict[str, str] = {
+    "aviso.tono.recordatorio_alta": "alerta",
+    "aviso.tono.recordatorio_media": "acorde",
+    "aviso.tono.recordatorio_baja": "gotita",
     "aviso.tono.continuidad": "gotita",
     "aviso.tono.repeticion": "alerta",
     "aviso.tono.alerta": "acorde",
@@ -116,6 +138,7 @@ TONOS_DEFECTO_POR_CLAVE: dict[str, str] = {
 }
 
 _MAPA_INTEGRADOS: dict[str, DefinicionTono] = {t.codigo: t for t in TONOS_INTEGRADOS}
+_DURACION_MINIMA_WAV_SEG = 1.25
 
 
 def _escribir_wav_melodia(
@@ -126,30 +149,32 @@ def _escribir_wav_melodia(
 ) -> Path:
     """Genera un archivo WAV PCM de 16 bits claro, armónico y amigable con Bluetooth."""
     ruta_destino.parent.mkdir(parents=True, exist_ok=True)
-    preroll_s = 0.065  # 65 ms de flujo audio suave para despertar audífonos Bluetooth sin cortar la nota
-    duracion_melodia = max((ini + dur for _, ini, dur in notas), default=0.5)
-    total_s = preroll_s + duracion_melodia + 0.04
+    # 190 ms de flujo suave para despertar audífonos Bluetooth (AirPods) antes de la primera nota
+    preroll_s = 0.19
+    duracion_melodia = max((ini + dur for _, ini, dur in notas), default=0.8)
+    total_s = preroll_s + duracion_melodia + 0.06
     total_muestras = int(total_s * frecuencia_muestreo)
 
     muestras = [0.0] * total_muestras
 
-    # Pre-activación ultra suave casi inaudible (-50 dB) para evitar cortes de inicio
     n_pre = int(preroll_s * frecuencia_muestreo)
     for i in range(n_pre):
-        envolvente_pre = min(1.0, i / max(1, int(0.02 * frecuencia_muestreo)))
-        muestras[i] += 0.003 * envolvente_pre * math.sin(2.0 * math.pi * 190.0 * (i / frecuencia_muestreo))
+        envolvente_pre = min(1.0, i / max(1, int(0.03 * frecuencia_muestreo)))
+        muestras[i] += (
+            0.004 * envolvente_pre * math.sin(2.0 * math.pi * 180.0 * (i / frecuencia_muestreo))
+        )
 
     for freq, inicio_s, dur_s in notas:
         idx_ini = int((preroll_s + inicio_s) * frecuencia_muestreo)
         n_nota = int(dur_s * frecuencia_muestreo)
-        n_ataque = max(1, int(0.008 * frecuencia_muestreo))
+        n_ataque = max(1, int(0.010 * frecuencia_muestreo))
         for k in range(n_nota):
             idx = idx_ini + k
             if idx >= total_muestras:
                 break
             t = k / frecuencia_muestreo
             ataque = min(1.0, k / n_ataque)
-            decaimento = math.exp(-4.6 * (k / max(1, n_nota)))
+            decaimento = math.exp(-4.2 * (k / max(1, n_nota)))
             onda = (
                 0.76 * math.sin(2.0 * math.pi * freq * t)
                 + 0.19 * math.sin(2.0 * math.pi * (freq * 2.0) * t)
@@ -158,7 +183,7 @@ def _escribir_wav_melodia(
             muestras[idx] += onda * ataque * decaimento
 
     pico = max((abs(m) for m in muestras), default=1.0)
-    escala = (0.85 * 32767.0) / max(pico, 1e-6)
+    escala = (0.88 * 32767.0) / max(pico, 1e-6)
     pcm = bytearray()
     for m in muestras:
         val = max(-32767, min(32767, int(m * escala)))
@@ -172,8 +197,20 @@ def _escribir_wav_melodia(
     return ruta_destino
 
 
+def _wav_requiere_actualizacion(archivo: Path) -> bool:
+    if not archivo.is_file():
+        return True
+    try:
+        with wave.open(str(archivo), "rb") as w:
+            fr = w.getframerate() or 44100
+            dur = w.getnframes() / float(fr)
+            return dur < _DURACION_MINIMA_WAV_SEG
+    except Exception:
+        return True
+
+
 def asegurar_tonos_integrados() -> Path:
-    """Garantiza que todos los archivos WAV integrados existan y los devuelve."""
+    """Garantiza que todos los archivos WAV integrados existan con duración óptima Bluetooth."""
     carpeta = rutas.carpeta_sonidos_integrados()
     try:
         carpeta.mkdir(parents=True, exist_ok=True)
@@ -183,11 +220,20 @@ def asegurar_tonos_integrados() -> Path:
 
     for tono in TONOS_INTEGRADOS:
         archivo = carpeta / f"{tono.codigo}.wav"
-        if not archivo.is_file():
+        if _wav_requiere_actualizacion(archivo):
             try:
                 _escribir_wav_melodia(archivo, tono.notas)
             except Exception:
-                pass
+                # Si la carpeta de instalación es de solo lectura, usar caché en carpeta de datos
+                carpeta_fallback = rutas.carpeta_datos() / "sonidos_base"
+                carpeta_fallback.mkdir(parents=True, exist_ok=True)
+                alt = carpeta_fallback / f"{tono.codigo}.wav"
+                if _wav_requiere_actualizacion(alt):
+                    try:
+                        _escribir_wav_melodia(alt, tono.notas)
+                    except Exception:
+                        pass
+                carpeta = carpeta_fallback
     return carpeta
 
 
@@ -227,7 +273,6 @@ def importar_sonido_personalizado(ruta_origen: str | Path) -> str:
     base_segura = re.sub(r"[^A-Za-z0-9._-]+", "_", origen.stem).strip("_") or "tono_personalizado"
     destino = carpeta / f"{base_segura}{ext}"
 
-    # Si ya existe otro archivo con el mismo nombre, evitar colisión salvo que tenga el mismo tamaño
     if destino.exists() and destino.stat().st_size != origen.stat().st_size:
         contador = 1
         while destino.exists():
@@ -265,7 +310,6 @@ def resolver_ruta_sonido(codigo_o_ruta: str | None) -> Path | None:
         candidato = rutas.carpeta_sonidos_usuario() / nombre
         if candidato.is_file():
             return candidato
-        # Si fue eliminado externamente, cae limpiamente al tono predeterminado
         val = "gotita"
 
     if val in _MAPA_INTEGRADOS:
@@ -273,9 +317,8 @@ def resolver_ruta_sonido(codigo_o_ruta: str | None) -> Path | None:
         archivo = carpeta / f"{val}.wav"
         if archivo.is_file():
             return archivo
-        # Respaldo dinámico en carpeta de datos del usuario
         respaldo = rutas.carpeta_datos() / "sonidos_cache" / f"{val}.wav"
-        if not respaldo.is_file():
+        if _wav_requiere_actualizacion(respaldo):
             _escribir_wav_melodia(respaldo, _MAPA_INTEGRADOS[val].notas)
         return respaldo
 
@@ -283,7 +326,6 @@ def resolver_ruta_sonido(codigo_o_ruta: str | None) -> Path | None:
     if ruta_directa.is_file():
         return ruta_directa
 
-    # Respaldo final al tono predeterminado
     carpeta = asegurar_tonos_integrados()
     archivo = carpeta / "gotita.wav"
     if archivo.is_file():
@@ -292,7 +334,7 @@ def resolver_ruta_sonido(codigo_o_ruta: str | None) -> Path | None:
 
 
 def clave_tono_para_aviso(tipo_aviso: Any, es_repeticion: bool = False) -> str:
-    """Devuelve la clave de configuración del tono que corresponde a un aviso."""
+    """Devuelve la clave de configuración del tono que corresponde a un aviso operativo."""
     if es_repeticion:
         return "aviso.tono.repeticion"
     nombre_tipo = getattr(tipo_aviso, "value", str(tipo_aviso or "")).lower()
@@ -303,12 +345,24 @@ def clave_tono_para_aviso(tipo_aviso: Any, es_repeticion: bool = False) -> str:
     return "aviso.tono.continuidad"
 
 
+def clave_tono_para_prioridad_recordatorio(prioridad: str | None) -> str:
+    """Devuelve la clave de configuración del sonido para un Recordatorio Programado."""
+    prio = (prioridad or "alta").strip().lower()
+    if prio == "media":
+        return "aviso.tono.recordatorio_media"
+    if prio == "baja":
+        return "aviso.tono.recordatorio_baja"
+    return "aviso.tono.recordatorio_alta"
+
+
 class _GestorAudio:
-    """Mantiene una instancia viva de ``QMediaPlayer`` para reproducir cualquier audio sin cortes."""
+    """Gestiona la reproducción de audio en Windows con soporte de cambio de salida Bluetooth."""
 
     def __init__(self) -> None:
         self._player = None
         self._audio_output = None
+        self._ultimo_device_id: bytes | None = None
+        self._ultima_ruta_resuelta: str | None = None
 
     def _asegurar_reproductor(self) -> tuple[Any, Any] | tuple[None, None]:
         try:
@@ -321,33 +375,65 @@ class _GestorAudio:
         if app is None:
             return None, None
 
+        dispositivo = QMediaDevices.defaultAudioOutput()
+        if dispositivo.isNull():
+            return None, None
+
+        dev_id = bytes(dispositivo.id())
         if self._player is None or self._audio_output is None:
-            self._audio_output = QAudioOutput(QMediaDevices.defaultAudioOutput(), app)
+            self._audio_output = QAudioOutput(dispositivo, app)
             self._player = QMediaPlayer(app)
             self._player.setAudioOutput(self._audio_output)
+            self._ultimo_device_id = dev_id
+            self._ultima_ruta_resuelta = None
+        elif dev_id != self._ultimo_device_id:
+            # Si el usuario conectó o desconectó audífonos Bluetooth, recrear QAudioOutput limpio
+            try:
+                self._player.stop()
+            except Exception:
+                pass
+            viejo_out = self._audio_output
+            self._audio_output = QAudioOutput(dispositivo, app)
+            self._player.setAudioOutput(self._audio_output)
+            if viejo_out is not None:
+                viejo_out.deleteLater()
+            self._ultimo_device_id = dev_id
+            self._ultima_ruta_resuelta = None
+
         return self._player, self._audio_output
 
-    def reproducir(self, ruta: Path, *, volumen: int = 70) -> bool:
+    def reproducir(self, ruta: Path, *, volumen: int = 70, repeticiones: int = 1) -> bool:
         player, output = self._asegurar_reproductor()
         if player is None or output is None:
             return False
 
         try:
             from PySide6.QtCore import QUrl
-            from PySide6.QtMultimedia import QMediaDevices
-
-            dispositivo = QMediaDevices.defaultAudioOutput()
-            if not dispositivo.isNull():
-                output.setDevice(dispositivo)
+            from PySide6.QtMultimedia import QMediaPlayer
 
             vol_norm = max(0.0, min(1.0, float(volumen) / 100.0))
             output.setVolume(vol_norm)
 
+            ruta_str = str(ruta.resolve())
+            url = QUrl.fromLocalFile(ruta_str)
+
             player.stop()
-            player.setSource(QUrl.fromLocalFile(str(ruta.resolve())))
+            if hasattr(player, "setLoops"):
+                player.setLoops(max(1, int(repeticiones)))
+
+            if self._ultima_ruta_resuelta != ruta_str or player.source() != url:
+                player.setSource(url)
+                self._ultima_ruta_resuelta = ruta_str
+            else:
+                player.setPosition(0)
+
             player.play()
+            if player.error() != QMediaPlayer.Error.NoError:
+                self._ultima_ruta_resuelta = None
+                return False
             return True
         except Exception:
+            self._ultima_ruta_resuelta = None
             return False
 
     def detener(self) -> None:
@@ -390,6 +476,7 @@ def reproducir_tono_aviso(
     es_repeticion: bool = False,
     tono: str | None = None,
     volumen: int = 70,
+    repeticiones: int = 1,
 ) -> None:
     """Emite el sonido del recordatorio o vista previa con soporte multimedia y respaldo seguro."""
     global _ULTIMO_EVENTO_SONIDO
@@ -417,7 +504,9 @@ def reproducir_tono_aviso(
     if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or os.environ.get("PYTEST_CURRENT_TEST"):
         return
 
-    if ruta is not None and _GESTOR_AUDIO.reproducir(ruta, volumen=vol_seguro):
+    if ruta is not None and _GESTOR_AUDIO.reproducir(
+        ruta, volumen=vol_seguro, repeticiones=max(1, int(repeticiones))
+    ):
         return
 
     # Respaldo nativo en Windows para archivos WAV si QtMultimedia no pudo iniciar

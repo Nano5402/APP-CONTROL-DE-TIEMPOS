@@ -143,4 +143,15 @@ def test_pantalla_planeacion_ui_completa(bd):
     pantalla._ir_esta_semana()
     assert pantalla.fecha_lunes_actual == sem_actual
 
+    # Prueba de cambio de pestaña a Proyectos & Macro-tareas
+    pantalla.btn_tab_macro.click()
+    app.processEvents()
+    assert pantalla.stacked.currentIndex() == 1
+    assert pantalla.panel_macrotareas is not None
+
+    # Regresar a Tablero Semanal
+    pantalla.btn_tab_semanal.click()
+    app.processEvents()
+    assert pantalla.stacked.currentIndex() == 0
+
     pantalla.close()

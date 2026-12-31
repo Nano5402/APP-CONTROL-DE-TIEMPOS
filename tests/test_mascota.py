@@ -205,6 +205,73 @@ def test_mascota_animaciones_saludo_y_caminata():
     lbl.repaint()
     app.processEvents()
 
+    # Rascarse la cabeza y poses articuladas
+    widget.rascar_cabeza()
+    assert lbl._rascando is True
+    assert not lbl._pix_rascar.isNull()
+    assert not lbl._pix_reposo.isNull()
+    lbl._actualizar_fisicas()
+    lbl.repaint()
+    app.processEvents()
+
+    # 8. Renderizado volumétrico de Utilín y conmutación
+    assert lbl._modo_3d_puro is False
+    lbl.set_gaze_objetivo(3.0)
+    lbl.set_pitch_objetivo(2.5)
+    lbl._actualizar_fisicas()
+    assert lbl._pitch_mirada > 0.0
+    lbl.repaint()
+    app.processEvents()
+
+    # Impacto contra el suelo y caricias
+    lbl.impacto_suelo()
+    assert lbl._ground_impact_t == 0.0
+    assert lbl._squash_y < 0.80
+    lbl.acariciar()
+    assert lbl._caricia_purr_t > 0.0
+    lbl._actualizar_fisicas()
+    lbl.repaint()
+    app.processEvents()
+
+    # Conmutar a modo 3D y validar rotación, rueda y pirueta
+    widget._alternar_modo_render_3d()
+    assert lbl._modo_3d_puro is True
+    assert len(lbl._turntable_frames) == 36
+    
+    # Orientación hacia el cursor: apuntar a la derecha (+gaze) debe mapear a ángulo derecho (ang_norm > 180)
+    lbl._saludando = False
+    lbl._comportamiento_idle = "RESPIRAR"
+    lbl.set_gaze_objetivo(3.0)
+    for _ in range(5):
+        lbl._actualizar_fisicas()
+    assert lbl._yaw_3d > 0.0
+    ang_norm = (-lbl._yaw_3d) % 360.0
+    assert ang_norm > 180.0  # Apunta al lado derecho
+    
+    # Rueda del ratón para girar libremente
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QWheelEvent
+    ev_wheel = QWheelEvent(
+        QPointF(100.0, 100.0),
+        QPointF(100.0, 100.0),
+        QPoint(0, 0),
+        QPoint(0, 120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.ScrollUpdate,
+        False,
+    )
+    yaw_antes = lbl._yaw_3d
+    lbl.wheelEvent(ev_wheel)
+    assert lbl._yaw_3d != yaw_antes
+    
+    lbl.repaint()
+    app.processEvents()
+    widget._alternar_modo_render_3d()
+    assert lbl._modo_3d_puro is False
+    lbl.repaint()
+    app.processEvents()
+
     widget.close()
 
 

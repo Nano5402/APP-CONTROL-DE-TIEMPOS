@@ -23,6 +23,16 @@ def test_scripts_instalacion_sin_administrador() -> None:
     assert "Root: HKCU" in iss
     assert "Root: HKLM" not in iss
 
+    instalador_cs = (RAIZ / "build" / "construir_instalador_x64.py").read_text(encoding="utf-8")
+    assert 'level="asInvoker"' in instalador_cs
+    assert "Registry.CurrentUser" in instalador_cs
+    assert "Registry.LocalMachine" not in instalador_cs
+    assert "CTSETUP1" in instalador_cs
+
+    workflow = (RAIZ / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe" in workflow
+    assert "softprops/action-gh-release" in workflow
+
 
 def test_construir_paquete_portable_zip(tmp_path: Path) -> None:
     """Genera el archivo .zip portable y comprueba su estructura interna."""

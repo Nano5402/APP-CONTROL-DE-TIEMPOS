@@ -178,10 +178,15 @@ class PantallaCierre(QWidget):
 
         scroll.setWidget(cont_scroll)
         layout_ext.addWidget(scroll)
+        self._cargado: bool = False
 
-        self.refrescar()
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
 
     def refrescar(self) -> None:
+        self._cargado = True
         with self.bd.sesion() as s:
             jornada = RepoJornadas(s).obtener_o_crear()
             srv_cierre = ServicioCierreJornada(s)

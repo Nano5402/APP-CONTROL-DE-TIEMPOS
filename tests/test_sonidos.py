@@ -13,6 +13,7 @@ from ui.sonido import (
     TONOS_INTEGRADOS,
     asegurar_tonos_integrados,
     clave_tono_para_aviso,
+    clave_tono_para_prioridad_recordatorio,
     eliminar_sonido_personalizado,
     importar_sonido_personalizado,
     limpiar_registro_sonido,
@@ -104,6 +105,9 @@ def test_clave_tono_para_aviso():
     assert clave_tono_para_aviso(TipoAviso.SIN_ACTIVIDAD, False) == "aviso.tono.alerta"
     assert clave_tono_para_aviso(TipoAviso.ALMUERZO, False) == "aviso.tono.jornada"
     assert clave_tono_para_aviso(TipoAviso.SALIDA, False) == "aviso.tono.jornada"
+    assert clave_tono_para_prioridad_recordatorio("alta") == "aviso.tono.recordatorio_alta"
+    assert clave_tono_para_prioridad_recordatorio("Media") == "aviso.tono.recordatorio_media"
+    assert clave_tono_para_prioridad_recordatorio("baja") == "aviso.tono.recordatorio_baja"
 
 
 def test_reproducir_tono_aviso_telemetria(carpeta_datos, tmp_path, monkeypatch):

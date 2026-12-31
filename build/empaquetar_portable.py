@@ -18,8 +18,13 @@ from config import rutas
 RAIZ = Path(__file__).resolve().parent.parent
 
 
-def construir_paquete_portable(carpeta_destino: Path | None = None) -> Path:
+def construir_paquete_portable(
+    carpeta_destino: Path | None = None,
+    *,
+    incluir_binario: bool | None = None,
+) -> Path:
     """Crea la estructura portable y la comprime en un archivo ``.zip``."""
+    usar_binario = (carpeta_destino is None) if incluir_binario is None else incluir_binario
     dist_base = carpeta_destino or (RAIZ / "dist")
     dist_base.mkdir(parents=True, exist_ok=True)
 
@@ -39,7 +44,7 @@ def construir_paquete_portable(carpeta_destino: Path | None = None) -> Path:
     # 2. Si ya se compiló el binario con PyInstaller en dist/ControlTiempos, lo copia;
     #    además incluye el código fuente limpio para poder correr también con Python local.
     binario_pyinstaller = RAIZ / "dist" / rutas.NOMBRE_APP
-    if binario_pyinstaller.is_dir() and (binario_pyinstaller / "ControlTiempos.exe").is_file():
+    if usar_binario and binario_pyinstaller.is_dir() and (binario_pyinstaller / "ControlTiempos.exe").is_file():
         shutil.copytree(binario_pyinstaller, carpeta_staging, dirs_exist_ok=True)
     else:
         shutil.copytree(

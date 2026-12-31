@@ -8,11 +8,18 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Empaquetado
+# Empaquetado y binarios descargables (se publican en GitHub Releases)
 build/dist/
 build/work/
 *.spec.bak
 dist/
+Release_GitHub/
+scratch/
+*.apk
+*.apk.idsig
+*.idsig
+src/assets/*.glb
+src/assets/*.obj
 
 # Datos locales (nunca se suben al repositorio)
 dev_data/

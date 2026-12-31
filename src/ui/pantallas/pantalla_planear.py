@@ -486,10 +486,12 @@ class PantallaPlanear(QWidget):
 
         scroll.setWidget(cont_scroll)
         layout_ext.addWidget(scroll)
+        self._cargado: bool = False
 
-        with self.bd.sesion() as s:
-            RepoCategorias(s).asegurar_categorias_base()
-        self.refrescar()
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
 
     def _navegar_a_hoy(self) -> None:
         if self.al_ir_a_hoy:
@@ -520,10 +522,12 @@ class PantallaPlanear(QWidget):
         self.btn_iniciar_ahora.setEnabled(has_sel)
 
     def refrescar(self) -> None:
+        self._cargado = True
         texto_cat_actual = self.combo_categoria.currentText().strip()
         with self.bd.sesion() as s:
-            srv_act = ServicioActividades(s)
             repo_cat = RepoCategorias(s)
+            repo_cat.asegurar_categorias_base()
+            srv_act = ServicioActividades(s)
             repo_plant = RepoPlantillas(s)
             jornada = RepoJornadas(s).obtener_o_crear()
 

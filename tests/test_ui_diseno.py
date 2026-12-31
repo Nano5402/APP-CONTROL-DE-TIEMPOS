@@ -214,6 +214,7 @@ def test_pantallas_sin_recortes_en_resoluciones_y_fuentes(bd, monkeypatch):
             for pantalla in (
                 ventana.pantalla_planear,
                 ventana.pantalla_planeacion,
+                ventana.pantalla_recordatorios,
                 ventana.pantalla_extra,
                 ventana.pantalla_cierre,
                 ventana.pantalla_reportes,
@@ -222,12 +223,12 @@ def test_pantallas_sin_recortes_en_resoluciones_y_fuentes(bd, monkeypatch):
                 scrolls = pantalla.findChildren(QScrollArea)
                 assert any(sc.widgetResizable() for sc in scrolls), f"Falta QScrollArea en {type(pantalla).__name__}"
 
-            for idx in range(9):
+            for idx in range(10):
                 ventana.cambiar_pagina(idx)
                 app.processEvents()
                 pagina = ventana.paginas.currentWidget()
 
-                if idx == 8:
+                if idx == 7:
                     cfg_tab = ventana.pantalla_config
                     assert cfg_tab.tabs_config.count() == 5
                     for t_idx in range(cfg_tab.tabs_config.count()):

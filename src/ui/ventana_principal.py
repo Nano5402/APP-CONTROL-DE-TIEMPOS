@@ -27,21 +27,25 @@ from config import rutas
 from data.db import BaseDatos
 from data.models import Usuario
 from data.repositorios.configuracion import RepoConfiguracion
-from services.ia_utilin import ServicioUtilinIA
+from typing import TYPE_CHECKING
+
 from ui.bandeja import crear_icono_app
 from ui.iconos import configurar_boton, obtener_icono
 from ui.mascota_widget import MascotaWidget
 from ui.mini_widget import MiniWidgetCronometro, formatear_reloj_hms
-from ui.pantallas.pantalla_cierre import PantallaCierre
-from ui.pantallas.pantalla_configuracion import PantallaConfiguracion
-from ui.pantallas.pantalla_estadisticas import PantallaEstadisticas
-from ui.pantallas.pantalla_extra import PantallaExtra
-from ui.pantallas.pantalla_historial import PantallaHistorial
 from ui.pantallas.pantalla_hoy import PantallaHoy
-from ui.pantallas.pantalla_planear import PantallaPlanear
-from ui.pantallas.pantalla_planeacion import PantallaPlaneacion
-from ui.pantallas.pantalla_reportes import PantallaReportes
 from ui.temas import TEMAS, generar_qss
+
+if TYPE_CHECKING:
+    from ui.pantallas.pantalla_cierre import PantallaCierre
+    from ui.pantallas.pantalla_configuracion import PantallaConfiguracion
+    from ui.pantallas.pantalla_estadisticas import PantallaEstadisticas
+    from ui.pantallas.pantalla_extra import PantallaExtra
+    from ui.pantallas.pantalla_historial import PantallaHistorial
+    from ui.pantallas.pantalla_planeacion import PantallaPlaneacion
+    from ui.pantallas.pantalla_planear import PantallaPlanear
+    from ui.pantallas.pantalla_recordatorios import PantallaRecordatorios
+    from ui.pantallas.pantalla_reportes import PantallaReportes
 
 
 class BarraTituloSuperior(QFrame):
@@ -83,20 +87,23 @@ class BarraTituloSuperior(QFrame):
 
         layout.addStretch(1)
 
-        # 2. Botones de ventana (Minimizar, Maximizar/Restaurar, Cerrar)
-        self.btn_min = QPushButton("—", self)
+        # 2. Botones de ventana (Minimizar, Maximizar/Restaurar, Cerrar) con iconos vectoriales SVG
+        self.btn_min = QPushButton("", self)
         self.btn_min.setObjectName("btnMinimizar")
         self.btn_min.setToolTip("Minimizar")
+        configurar_boton(self.btn_min, "minimize", color="#CBD5E1", tamano=14)
         self.btn_min.clicked.connect(self.ventana.showMinimized)
 
-        self.btn_max = QPushButton("🗖", self)
+        self.btn_max = QPushButton("", self)
         self.btn_max.setObjectName("btnMaximizar")
         self.btn_max.setToolTip("Maximizar")
+        configurar_boton(self.btn_max, "maximize", color="#CBD5E1", tamano=13)
         self.btn_max.clicked.connect(self.ventana.alternar_maximizar)
 
-        self.btn_close = QPushButton("✕", self)
+        self.btn_close = QPushButton("", self)
         self.btn_close.setObjectName("btnCerrar")
         self.btn_close.setToolTip("Cerrar")
+        configurar_boton(self.btn_close, "x", color="#CBD5E1", tamano=15)
         self.btn_close.clicked.connect(self.ventana.close)
 
         for b in (self.btn_min, self.btn_max, self.btn_close):
@@ -131,16 +138,16 @@ class BarraTituloSuperior(QFrame):
 
     def actualizar_icono_maximizar(self) -> None:
         if self.ventana.isMaximized():
-            self.btn_max.setText("❐")
+            configurar_boton(self.btn_max, "restore", color="#CBD5E1", tamano=13)
             self.btn_max.setToolTip("Restaurar tamaño")
         else:
-            self.btn_max.setText("🗖")
+            configurar_boton(self.btn_max, "maximize", color="#CBD5E1", tamano=13)
             self.btn_max.setToolTip("Maximizar")
 
     def actualizar_estado(self, nombre_activo: str | None, segundos: int) -> None:
         if nombre_activo:
             corto = nombre_activo if len(nombre_activo) <= 24 else nombre_activo[:23] + "…"
-            self.lbl_status_header.setText(f"● {corto}")
+            self.lbl_status_header.setText(f"● {corto} · {formatear_reloj_hms(segundos)}")
             self.lbl_status_header.setStyleSheet("color: #00DF81; font-weight: 700; font-size: 11px;")
         else:
             self.lbl_status_header.setText("○ En espera")
@@ -177,24 +184,15 @@ class VentanaPrincipal(QMainWindow):
         )
         self.mini_widget.setWindowIcon(icono_corporativo)
 
-        # Servicio de IA para Utilín (Ollama local Gemma / Gemini / intenciones)
-        self.srv_utilin_ia = ServicioUtilinIA(
-            bd,
-            endpoint_ollama="http://127.0.0.1:11434",
-            callback_notificar_cambio=self._al_actualizar_datos,
-            callback_navegar=self.navegar_a_pantalla,
-            callback_abrir_app=self.restaurar_ventana_completa,
-            callback_alternar_mini=self.alternar_mini_desde_ia,
-        )
-
-        # Mascota de escritorio interactiva (Codex Pets + Asistente IA)
+        # Mascota de escritorio interactiva (Codex Pets)
+        self.srv_utilin_ia = None
         self._saliendo_definitivo: bool = False
         self.mascota_widget = MascotaWidget(
             al_restaurar=self.restaurar_desde_mascota,
             al_finalizar=self._atajo_finalizar,
             al_pausar=self._atajo_pausar,
             al_cerrar_definitivo=self.cerrar_definitivo,
-            srv_ia=self.srv_utilin_ia,
+            srv_ia=None,
         )
         self.mascota_widget.setWindowIcon(icono_corporativo)
 
@@ -261,12 +259,14 @@ class VentanaPrincipal(QMainWindow):
         self.btn_nav_extra = self._crear_boton_nav("Actividad extra", 2, "zap", cont_nav_btns)
         self.btn_nav_cierre = self._crear_boton_nav("Cierre de jornada", 3, "flag", cont_nav_btns)
         self.btn_nav_planeacion = self._crear_boton_nav("Planeación", 8, "calendar", cont_nav_btns)
+        self.btn_nav_recordatorios = self._crear_boton_nav("Recordatorios", 9, "bell-ring", cont_nav_btns)
         for b in (
             self.btn_nav_hoy,
             self.btn_nav_planear,
             self.btn_nav_extra,
             self.btn_nav_cierre,
             self.btn_nav_planeacion,
+            self.btn_nav_recordatorios,
         ):
             col_btns.addWidget(b)
 
@@ -316,48 +316,24 @@ class VentanaPrincipal(QMainWindow):
         self.lbl_atajos.setStyleSheet("color: #94A3B8; font-size: 11px; padding: 6px 4px 0 4px;")
         col_nav.addWidget(self.lbl_atajos)
 
-        # Contenedor de páginas
+        # Contenedor de páginas con carga bajo demanda (Lazy Loading)
         self.paginas = QStackedWidget(contenedor)
-        self.pantalla_hoy = PantallaHoy(
+        self._pantalla_hoy = PantallaHoy(
             bd, al_cambiar_estado=self._sincronizar_vistas, parent=self.paginas
         )
-        self.pantalla_planear = PantallaPlanear(
-            bd,
-            al_cambiar_plan=self._al_actualizar_datos,
-            al_ir_a_hoy=self._ir_a_hoy_y_refrescar,
-            parent=self.paginas,
-        )
-        self.pantalla_extra = PantallaExtra(
-            bd, al_crear_extra=self._ir_a_hoy_y_refrescar, parent=self.paginas
-        )
-        self.pantalla_cierre = PantallaCierre(
-            bd, al_cerrar_jornada=self._al_actualizar_datos, parent=self.paginas
-        )
-        self.pantalla_historial = PantallaHistorial(bd, parent=self.paginas)
-        self.pantalla_reportes = PantallaReportes(bd, parent=self.paginas)
-        self.pantalla_estadisticas = PantallaEstadisticas(bd, parent=self.paginas)
-        self.pantalla_config = PantallaConfiguracion(
-            bd,
-            al_cambiar_tema=self.aplicar_tema,
-            al_cambiar_atajos=self.recargar_atajos,
-            al_cambiar_graficos=self.aplicar_graficos,
-            parent=self.paginas,
-        )
-        self.pantalla_planeacion = PantallaPlaneacion(
-            bd,
-            al_pasar_a_plan=self._al_actualizar_datos,
-            parent=self.paginas,
-        )
+        self._pantalla_planear: PantallaPlanear | None = None
+        self._pantalla_extra: PantallaExtra | None = None
+        self._pantalla_cierre: PantallaCierre | None = None
+        self._pantalla_historial: PantallaHistorial | None = None
+        self._pantalla_reportes: PantallaReportes | None = None
+        self._pantalla_estadisticas: PantallaEstadisticas | None = None
+        self._pantalla_config: PantallaConfiguracion | None = None
+        self._pantalla_planeacion: PantallaPlaneacion | None = None
+        self._pantalla_recordatorios: PantallaRecordatorios | None = None
 
-        self.paginas.addWidget(self.pantalla_hoy)
-        self.paginas.addWidget(self.pantalla_planear)
-        self.paginas.addWidget(self.pantalla_extra)
-        self.paginas.addWidget(self.pantalla_cierre)
-        self.paginas.addWidget(self.pantalla_historial)
-        self.paginas.addWidget(self.pantalla_reportes)
-        self.paginas.addWidget(self.pantalla_estadisticas)
-        self.paginas.addWidget(self.pantalla_config)
-        self.paginas.addWidget(self.pantalla_planeacion)
+        self.paginas.addWidget(self._pantalla_hoy)
+        for _ in range(1, 10):
+            self.paginas.addWidget(QWidget(self.paginas))
 
         # Evita que etiquetas largas fuercen un ancho mínimo mayor a la pantalla del portátil
         self.paginas.setSizePolicy(
@@ -373,6 +349,13 @@ class VentanaPrincipal(QMainWindow):
         layout_cuerpo.addWidget(self.paginas, 1)
         layout_raiz.addLayout(layout_cuerpo, 1)
         self.setCentralWidget(contenedor)
+
+        # Control discreto de redimensionamiento en esquina inferior derecha para modo sin bordes
+        self._size_grip = QSizeGrip(self)
+        self._size_grip.setFixedSize(14, 14)
+        self._size_grip.setStyleSheet("background: transparent;")
+        self._size_grip.setVisible(False)
+        self._ticks_contador_badge: int = 0
 
         self.grupo_nav.idClicked.connect(self.cambiar_pagina)
         self.btn_nav_hoy.setChecked(True)
@@ -401,21 +384,160 @@ class VentanaPrincipal(QMainWindow):
         self.grupo_nav.addButton(btn, indice)
         return btn
 
+    def _reemplazar_pagina(self, indice: int, nuevo_widget: QWidget) -> None:
+        old = self.paginas.widget(indice)
+        if old is not nuevo_widget:
+            self.paginas.removeWidget(old)
+            self.paginas.insertWidget(indice, nuevo_widget)
+            if old is not None:
+                old.deleteLater()
+
+    @property
+    def pantalla_hoy(self) -> PantallaHoy:
+        return self._pantalla_hoy
+
+    @property
+    def pantalla_planear(self) -> PantallaPlanear:
+        if self._pantalla_planear is None:
+            from ui.pantallas.pantalla_planear import PantallaPlanear
+
+            self._pantalla_planear = PantallaPlanear(
+                self.bd,
+                al_cambiar_plan=self._al_actualizar_datos,
+                al_ir_a_hoy=self._ir_a_hoy_y_refrescar,
+                parent=self.paginas,
+            )
+            self._reemplazar_pagina(1, self._pantalla_planear)
+        return self._pantalla_planear
+
+    @property
+    def pantalla_extra(self) -> PantallaExtra:
+        if self._pantalla_extra is None:
+            from ui.pantallas.pantalla_extra import PantallaExtra
+
+            self._pantalla_extra = PantallaExtra(
+                self.bd, al_crear_extra=self._ir_a_hoy_y_refrescar, parent=self.paginas
+            )
+            self._reemplazar_pagina(2, self._pantalla_extra)
+        return self._pantalla_extra
+
+    @property
+    def pantalla_cierre(self) -> PantallaCierre:
+        if self._pantalla_cierre is None:
+            from ui.pantallas.pantalla_cierre import PantallaCierre
+
+            self._pantalla_cierre = PantallaCierre(
+                self.bd, al_cerrar_jornada=self._al_actualizar_datos, parent=self.paginas
+            )
+            self._reemplazar_pagina(3, self._pantalla_cierre)
+        return self._pantalla_cierre
+
+    @property
+    def pantalla_historial(self) -> PantallaHistorial:
+        if self._pantalla_historial is None:
+            from ui.pantallas.pantalla_historial import PantallaHistorial
+
+            self._pantalla_historial = PantallaHistorial(self.bd, parent=self.paginas)
+            self._reemplazar_pagina(4, self._pantalla_historial)
+        return self._pantalla_historial
+
+    @property
+    def pantalla_reportes(self) -> PantallaReportes:
+        if self._pantalla_reportes is None:
+            from ui.pantallas.pantalla_reportes import PantallaReportes
+
+            self._pantalla_reportes = PantallaReportes(self.bd, parent=self.paginas)
+            self._reemplazar_pagina(5, self._pantalla_reportes)
+        return self._pantalla_reportes
+
+    @property
+    def pantalla_estadisticas(self) -> PantallaEstadisticas:
+        if self._pantalla_estadisticas is None:
+            from ui.pantallas.pantalla_estadisticas import PantallaEstadisticas
+
+            self._pantalla_estadisticas = PantallaEstadisticas(self.bd, parent=self.paginas)
+            self._reemplazar_pagina(6, self._pantalla_estadisticas)
+        return self._pantalla_estadisticas
+
+    @property
+    def pantalla_config(self) -> PantallaConfiguracion:
+        if self._pantalla_config is None:
+            from ui.pantallas.pantalla_configuracion import PantallaConfiguracion
+
+            self._pantalla_config = PantallaConfiguracion(
+                self.bd,
+                al_cambiar_tema=self.aplicar_tema,
+                al_cambiar_atajos=self.recargar_atajos,
+                al_cambiar_graficos=self.aplicar_graficos,
+                parent=self.paginas,
+            )
+            self._reemplazar_pagina(7, self._pantalla_config)
+        return self._pantalla_config
+
+    @property
+    def pantalla_planeacion(self) -> PantallaPlaneacion:
+        if self._pantalla_planeacion is None:
+            from ui.pantallas.pantalla_planeacion import PantallaPlaneacion
+
+            self._pantalla_planeacion = PantallaPlaneacion(
+                self.bd,
+                al_pasar_a_plan=self._al_actualizar_datos,
+                parent=self.paginas,
+            )
+            self._reemplazar_pagina(8, self._pantalla_planeacion)
+        return self._pantalla_planeacion
+
+    @property
+    def pantalla_recordatorios(self) -> PantallaRecordatorios:
+        if self._pantalla_recordatorios is None:
+            from ui.pantallas.pantalla_recordatorios import PantallaRecordatorios
+
+            self._pantalla_recordatorios = PantallaRecordatorios(
+                self.bd,
+                parent=self.paginas,
+            )
+            self._reemplazar_pagina(9, self._pantalla_recordatorios)
+        return self._pantalla_recordatorios
+
     def cambiar_pagina(self, indice: int) -> None:
+        mapeo = {
+            0: lambda: self.pantalla_hoy,
+            1: lambda: self.pantalla_planear,
+            2: lambda: self.pantalla_extra,
+            3: lambda: self.pantalla_cierre,
+            4: lambda: self.pantalla_historial,
+            5: lambda: self.pantalla_reportes,
+            6: lambda: self.pantalla_estadisticas,
+            7: lambda: self.pantalla_config,
+            8: lambda: self.pantalla_planeacion,
+            9: lambda: self.pantalla_recordatorios,
+        }
+        getter = mapeo.get(indice)
+        widget = getter() if getter else self.paginas.widget(indice)
+
         self.paginas.setCurrentIndex(indice)
-        widget = self.paginas.currentWidget()
         if hasattr(widget, "refrescar"):
             widget.refrescar()
 
     def aplicar_tema(self, codigo_tema: str, *, tamano_fuente_px: int = 13) -> None:
+        if (
+            getattr(self, "_tema_actual", None) == codigo_tema
+            and getattr(self, "_tamano_fuente_actual", None) == tamano_fuente_px
+        ):
+            return
         self._tema_actual = codigo_tema
+        self._tamano_fuente_actual = tamano_fuente_px
         qss = generar_qss(codigo_tema, tamano_fuente_px=tamano_fuente_px)
         app = QApplication.instance()
         if app is not None:
-            app.setStyleSheet(qss)
+            if app.styleSheet() != qss:
+                app.setStyleSheet(qss)
         else:
             self.setStyleSheet(qss)
         self.mini_widget.setStyleSheet(qss)
+        actual = self.paginas.currentWidget()
+        if actual is not None and hasattr(actual, "refrescar"):
+            actual.refrescar()
 
     def aplicar_graficos(self) -> None:
         """Aplica tema, tamaño de letra, resolución, modo de ventana y mini-ventana."""
@@ -487,6 +609,19 @@ class VentanaPrincipal(QMainWindow):
             elif was_visible:
                 self.show()
             self._aplicar_tamano_configurado()
+
+        if hasattr(self, "_size_grip"):
+            self._size_grip.setVisible(modo == "sin_bordes")
+            self._reposicionar_size_grip()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._reposicionar_size_grip()
+
+    def _reposicionar_size_grip(self) -> None:
+        if hasattr(self, "_size_grip") and self._size_grip.isVisible():
+            self._size_grip.move(self.width() - 15, self.height() - 15)
+            self._size_grip.raise_()
 
     def alternar_maximizar(self) -> None:
         if self.isFullScreen():
@@ -566,6 +701,7 @@ class VentanaPrincipal(QMainWindow):
             "estadisticas": (6, self.btn_nav_estadisticas),
             "configuracion": (7, self.btn_nav_config),
             "planeacion": (8, self.btn_nav_planeacion),
+            "recordatorios": (9, self.btn_nav_recordatorios),
         }
         clave = nombre_pantalla.strip().lower()
         if clave in mapa:
@@ -575,6 +711,30 @@ class VentanaPrincipal(QMainWindow):
             self.restaurar_ventana_completa()
             return True
         return False
+
+    def abrir_configuracion_sonidos(self) -> None:
+        """Abre la pantalla de Configuración directamente en la pestaña 'Notificaciones y Sonidos'."""
+        self.btn_nav_config.setChecked(True)
+        self.cambiar_pagina(7)
+        cfg = self.pantalla_config
+        cfg.tabs_config.setCurrentIndex(2)
+        self.restaurar_ventana_completa()
+
+    def actualizar_badge_recordatorios(self) -> None:
+        """Muestra en el botón lateral cuántos recordatorios programados están pendientes."""
+        if not hasattr(self, "btn_nav_recordatorios"):
+            return
+        try:
+            from services.recordatorios_programados import ServicioRecordatoriosProgramados
+
+            with self.bd.sesion() as s:
+                kpis = ServicioRecordatoriosProgramados(s).resumen_kpis()
+                pend = int(kpis.get("pendientes", 0))
+            texto = f"  Recordatorios ({pend})" if pend > 0 else "  Recordatorios"
+            if self.btn_nav_recordatorios.text() != texto:
+                self.btn_nav_recordatorios.setText(texto)
+        except Exception:
+            pass
 
     def cerrar_definitivo(self) -> None:
         """Finaliza y cierra por completo la aplicación sin dejar mascota ni procesos."""
@@ -613,6 +773,10 @@ class VentanaPrincipal(QMainWindow):
             self.lbl_estado_sidebar.setText(f"EN CURSO:\n{corto}\n{formatear_reloj_hms(seg)}")
         else:
             self.lbl_estado_sidebar.setText("Sin actividad en curso")
+
+        self._ticks_contador_badge = (getattr(self, "_ticks_contador_badge", 0) + 1) % 10
+        if self._ticks_contador_badge == 1:
+            self.actualizar_badge_recordatorios()
 
     def _sincronizar_vistas(self) -> None:
         self._tick_reloj()

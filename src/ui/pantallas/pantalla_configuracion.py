@@ -42,14 +42,17 @@ from PySide6.QtWidgets import (
 from sqlalchemy import select
 
 from data.db import BaseDatos
-from data.enums import Recurrencia, TipoCopia
+from data.enums import PrioridadRecordatorio, Recurrencia, TipoCopia
 from data.models import Usuario
 from data.repositorios.catalogos import RepoCategorias, RepoPlantillas
 from data.repositorios.configuracion import RepoConfiguracion
+from data.tiempo import ahora
 from services.backups import ServicioBackups
 from services.inicio_windows import ServicioInicioWindows, crear_accesos_directos_usuario
+from services.recordatorios_programados import AlertaRecordatorioProgramado
 from services.seguridad_pin import ServicioPIN
 from ui.iconos import configurar_boton, obtener_icono
+from ui.notificador_recordatorios import enviar_notificacion_recordatorio
 from ui.sonido import (
     FILTRO_ARCHIVOS_AUDIO,
     TONOS_DEFECTO_POR_CLAVE,
@@ -97,6 +100,21 @@ ESTILOS_AVISO: list[tuple[str, str]] = [
 ]
 
 EVENTOS_SONIDO: list[tuple[str, str, str]] = [
+    (
+        "aviso.tono.recordatorio_alta",
+        "Recordatorio programado · Prioridad Alta",
+        "Suena al cumplirse un recordatorio urgente o de prioridad Alta",
+    ),
+    (
+        "aviso.tono.recordatorio_media",
+        "Recordatorio programado · Prioridad Media",
+        "Suena al cumplirse un recordatorio de prioridad Media",
+    ),
+    (
+        "aviso.tono.recordatorio_baja",
+        "Recordatorio programado · Prioridad Baja",
+        "Suena al cumplirse un recordatorio informativo o de prioridad Baja",
+    ),
     (
         "aviso.tono.continuidad",
         "Seguimiento periódico («¿Sigues con...?»)",
@@ -390,9 +408,9 @@ class PantallaConfiguracion(QWidget):
         col_tonos = QVBoxLayout(card_tonos)
         col_tonos.setSpacing(10)
 
-        lbl_tonos_tit = QLabel("<b>Sonidos de Notificación Personalizables (estilo teléfono)</b>", card_tonos)
+        lbl_tonos_tit = QLabel("<b>Sonido Individual por Tipo de Notificación</b>", card_tonos)
         lbl_tonos_sub = QLabel(
-            "Elige un tono distinto para cada tipo de aviso o sube tus propios archivos (.mp3, .wav, .ogg, .m4a).",
+            "Configura el sonido de cada recordatorio y aviso (se guarda automáticamente al elegirlo) o sube tus propios audios (.mp3, .wav, .ogg, .m4a).",
             card_tonos,
         )
         lbl_tonos_sub.setObjectName("subtitulo")
@@ -402,20 +420,22 @@ class PantallaConfiguracion(QWidget):
 
         # Interruptor maestro + toolbar separada para audios personalizados (evita recortes)
         self.chk_sonido = QCheckBox("Activar sonidos en las notificaciones", card_tonos)
+        self.chk_sonido.toggled.connect(lambda _v: self._guardar_audio_rapido())
         col_tonos.addWidget(self.chk_sonido)
 
         fila_audio_maestro = QHBoxLayout()
         fila_audio_maestro.setSpacing(8)
 
-        self.btn_subir_sonido = QPushButton("  Subir audio propio...", card_tonos)
+        self.btn_subir_sonido = QPushButton("  Subir audio...", card_tonos)
         self.btn_subir_sonido.setProperty("compact", True)
         self.btn_subir_sonido.setCursor(Qt.CursorShape.PointingHandCursor)
         configurar_boton(self.btn_subir_sonido, "folder-open", color="#FFFFFF")
         self.btn_subir_sonido.clicked.connect(lambda: self._accion_subir_audio(None))
 
-        self.btn_aplicar_todos_tonos = QPushButton("Usar tono 1 para todos", card_tonos)
+        self.btn_aplicar_todos_tonos = QPushButton("Aplicar a todos", card_tonos)
         self.btn_aplicar_todos_tonos.setProperty("rol", "secundario")
         self.btn_aplicar_todos_tonos.setProperty("compact", True)
+        self.btn_aplicar_todos_tonos.setToolTip("Usa el primer tono seleccionado para todos los avisos")
         self.btn_aplicar_todos_tonos.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_aplicar_todos_tonos.clicked.connect(self._accion_aplicar_tono_a_todos)
 
@@ -423,12 +443,21 @@ class PantallaConfiguracion(QWidget):
         self.btn_eliminar_sonido_custom.setProperty("rol", "secundario")
         self.btn_eliminar_sonido_custom.setProperty("compact", True)
         self.btn_eliminar_sonido_custom.setCursor(Qt.CursorShape.PointingHandCursor)
-        configurar_boton(self.btn_eliminar_sonido_custom, "trash", color="#0F172A")
+        configurar_boton(self.btn_eliminar_sonido_custom, "trash", color="#64748B")
         self.btn_eliminar_sonido_custom.clicked.connect(self._accion_eliminar_audio_custom)
+
+        self.btn_probar_notificacion = QPushButton("  Probar aviso", card_tonos)
+        self.btn_probar_notificacion.setProperty("rol", "exito")
+        self.btn_probar_notificacion.setProperty("compact", True)
+        self.btn_probar_notificacion.setToolTip("Dispara una notificación real de prueba con sonido")
+        self.btn_probar_notificacion.setCursor(Qt.CursorShape.PointingHandCursor)
+        configurar_boton(self.btn_probar_notificacion, "bell-ring", color="#FFFFFF")
+        self.btn_probar_notificacion.clicked.connect(self._accion_probar_notificacion_completa)
 
         fila_audio_maestro.addWidget(self.btn_subir_sonido)
         fila_audio_maestro.addWidget(self.btn_aplicar_todos_tonos)
         fila_audio_maestro.addWidget(self.btn_eliminar_sonido_custom)
+        fila_audio_maestro.addWidget(self.btn_probar_notificacion)
         fila_audio_maestro.addStretch()
         col_tonos.addLayout(fila_audio_maestro)
 
@@ -441,17 +470,15 @@ class PantallaConfiguracion(QWidget):
         self.lbl_volumen_val = QLabel("70 %", card_tonos)
         self.lbl_volumen_val.setMinimumWidth(48)
         self.lbl_volumen_val.setStyleSheet("font-weight: 700;")
-        self.slider_volumen.valueChanged.connect(
-            lambda v: self.lbl_volumen_val.setText(f"{v} %")
-        )
+        self.slider_volumen.valueChanged.connect(self._al_cambiar_volumen_slider)
 
         self.btn_probar_volumen = QPushButton("  Probar", card_tonos)
         self.btn_probar_volumen.setProperty("rol", "secundario")
         self.btn_probar_volumen.setProperty("compact", True)
         self.btn_probar_volumen.setCursor(Qt.CursorShape.PointingHandCursor)
-        configurar_boton(self.btn_probar_volumen, "volume-2", color="#0F172A")
+        configurar_boton(self.btn_probar_volumen, "volume-2", color="#3B82F6")
         self.btn_probar_volumen.clicked.connect(
-            lambda: self._probar_tono_de_clave("aviso.tono.continuidad")
+            lambda: self._probar_tono_de_clave("aviso.tono.recordatorio_alta")
         )
 
         fila_vol.addWidget(lbl_vol)
@@ -460,14 +487,11 @@ class PantallaConfiguracion(QWidget):
         fila_vol.addWidget(self.btn_probar_volumen)
         col_tonos.addLayout(fila_vol)
 
-        # Lista de filas estilo ajustes de notificaciones del móvil
+        # Lista de filas estilo ajustes de notificaciones (compatible con temas claros y oscuros)
         self.combos_tonos: dict[str, QComboBox] = {}
         for clave, titulo_ev, desc_ev in EVENTOS_SONIDO:
             fila_box = QFrame(card_tonos)
-            fila_box.setStyleSheet(
-                "QFrame { background-color: rgba(255, 255, 255, 0.45); "
-                "border: 1px solid rgba(180, 200, 225, 0.45); border-radius: 10px; }"
-            )
+            fila_box.setProperty("subcard", True)
             fila_ev = QHBoxLayout(fila_box)
             fila_ev.setContentsMargins(12, 8, 12, 8)
             fila_ev.setSpacing(8)
@@ -485,11 +509,11 @@ class PantallaConfiguracion(QWidget):
             col_info.addWidget(lbl_e_desc)
 
             combo = QComboBox(fila_box)
-            combo.setMinimumWidth(210)
+            combo.setMinimumWidth(200)
             combo.setSizeAdjustPolicy(
                 QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
             )
-            combo.activated.connect(lambda _idx, c=clave: self._probar_tono_de_clave(c))
+            combo.activated.connect(lambda _idx, c=clave: self._al_seleccionar_tono_combo(c))
             self.combos_tonos[clave] = combo
 
             btn_play = QPushButton("  Probar", fila_box)
@@ -497,7 +521,7 @@ class PantallaConfiguracion(QWidget):
             btn_play.setProperty("compact", True)
             btn_play.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_play.setToolTip(f"Escuchar vista previa de «{titulo_ev}»")
-            configurar_boton(btn_play, "volume-2", color="#003D95", tamano=14)
+            configurar_boton(btn_play, "volume-2", color="#3B82F6", tamano=14)
             btn_play.clicked.connect(lambda _c=False, k=clave: self._probar_tono_de_clave(k))
 
             btn_subir_ev = QPushButton("", fila_box)
@@ -505,7 +529,7 @@ class PantallaConfiguracion(QWidget):
             btn_subir_ev.setProperty("compact", True)
             btn_subir_ev.setCursor(Qt.CursorShape.PointingHandCursor)
             btn_subir_ev.setToolTip(f"Elegir archivo .mp3 / .wav del computador para «{titulo_ev}»")
-            configurar_boton(btn_subir_ev, "folder-open", color="#0F172A", tamano=15)
+            configurar_boton(btn_subir_ev, "folder-open", color="#64748B", tamano=15)
             btn_subir_ev.clicked.connect(lambda _c=False, k=clave: self._accion_subir_audio(k))
 
             fila_ev.addLayout(col_info, 1)
@@ -793,7 +817,20 @@ class PantallaConfiguracion(QWidget):
     # Carga y guardado de configuración
     # ------------------------------------------------------------------
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
+
     def refrescar(self) -> None:
+        self._sincronizando_ui = True
+        self._cargado = True
+        try:
+            self._refrescar_campos()
+        finally:
+            self._sincronizando_ui = False
+
+    def _refrescar_campos(self) -> None:
         with self.bd.sesion() as s:
             usr = s.scalar(select(Usuario).limit(1))
             cfg = RepoConfiguracion(s)
@@ -1148,6 +1185,57 @@ class PantallaConfiguracion(QWidget):
                 combo.setCurrentIndex(idx)
             combo.blockSignals(False)
 
+    def _guardar_audio_rapido(self) -> None:
+        """Persiste al instante los ajustes de sonido para que surtan efecto sin requerir clic adicional."""
+        if getattr(self, "_sincronizando_ui", False) or not getattr(self, "_cargado", False):
+            return
+        try:
+            with self.bd.sesion() as s:
+                cfg = RepoConfiguracion(s)
+                cfg.guardar("aviso.sonido", self.chk_sonido.isChecked())
+                cfg.guardar("aviso.volumen", int(self.slider_volumen.value()))
+                for clave, combo in self.combos_tonos.items():
+                    cfg.guardar(clave, str(combo.currentData() or TONOS_DEFECTO_POR_CLAVE[clave]))
+        except Exception:
+            pass
+
+    def _al_cambiar_volumen_slider(self, valor: int) -> None:
+        self.lbl_volumen_val.setText(f"{valor} %")
+        self._guardar_audio_rapido()
+
+    def _al_seleccionar_tono_combo(self, clave: str) -> None:
+        self._guardar_audio_rapido()
+        self._probar_tono_de_clave(clave)
+
+    def _accion_probar_notificacion_completa(self) -> None:
+        self._guardar_audio_rapido()
+        combo_alta = self.combos_tonos.get("aviso.tono.recordatorio_alta")
+        tono = (
+            str(combo_alta.currentData() or "alerta")
+            if combo_alta is not None
+            else "alerta"
+        )
+        alerta_demo = AlertaRecordatorioProgramado(
+            recordatorio_id=0,
+            titulo="Notificación de prueba",
+            descripcion="El sonido y el aviso visual de Control de Tiempos están funcionando correctamente.",
+            prioridad=PrioridadRecordatorio.ALTA.value,
+            etiqueta_prioridad="Alta",
+            fecha_hora=ahora(),
+            atrasado=False,
+            encabezado="PRUEBA · Control de Tiempos",
+            mensaje="Así sonarán tus recordatorios con el volumen y tono configurados.",
+        )
+        ventana = self.window()
+        bandeja = getattr(ventana, "icono_bandeja", None) if ventana is not None else None
+        enviar_notificacion_recordatorio(
+            alerta_demo,
+            bandeja=bandeja,
+            sonido_habilitado=True,
+            tono=tono,
+            volumen=int(self.slider_volumen.value()),
+        )
+
     def _probar_tono_de_clave(self, clave: str) -> None:
         combo = self.combos_tonos.get(clave)
         if combo is None:
@@ -1155,7 +1243,7 @@ class PantallaConfiguracion(QWidget):
         codigo_tono = str(combo.currentData() or TONOS_DEFECTO_POR_CLAVE[clave])
         reproducir_tono_aviso(
             habilitado=True,
-            es_repeticion=(clave == "aviso.tono.repeticion"),
+            es_repeticion=(clave in ("aviso.tono.repeticion", "aviso.tono.recordatorio_alta")),
             tono=codigo_tono,
             volumen=int(self.slider_volumen.value()),
         )
@@ -1187,9 +1275,10 @@ class PantallaConfiguracion(QWidget):
         if clave_destino and clave_destino in actuales:
             actuales[clave_destino] = codigo
         else:
-            actuales["aviso.tono.continuidad"] = codigo
+            actuales["aviso.tono.recordatorio_alta"] = codigo
 
         self._recargar_combos_tonos(actuales)
+        self._guardar_audio_rapido()
 
         reproducir_tono_aviso(
             habilitado=True,
@@ -1198,7 +1287,10 @@ class PantallaConfiguracion(QWidget):
         )
 
     def _accion_aplicar_tono_a_todos(self) -> None:
-        combo_ref = self.combos_tonos.get("aviso.tono.continuidad")
+        combo_ref = (
+            self.combos_tonos.get("aviso.tono.continuidad")
+            or next(iter(self.combos_tonos.values()), None)
+        )
         if combo_ref is None:
             return
         codigo = str(combo_ref.currentData() or "gotita")
@@ -1208,7 +1300,12 @@ class PantallaConfiguracion(QWidget):
                 combo.blockSignals(True)
                 combo.setCurrentIndex(idx)
                 combo.blockSignals(False)
-        self._probar_tono_de_clave("aviso.tono.continuidad")
+        self._guardar_audio_rapido()
+        reproducir_tono_aviso(
+            habilitado=True,
+            tono=codigo,
+            volumen=int(self.slider_volumen.value()),
+        )
 
     def _accion_eliminar_audio_custom(self) -> None:
         personalizados = listar_sonidos_usuario()

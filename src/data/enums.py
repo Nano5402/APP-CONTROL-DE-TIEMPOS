@@ -34,6 +34,12 @@ class Prioridad(_EnumEtiquetado):
     MINIMA = "minima"
 
 
+class PrioridadRecordatorio(_EnumEtiquetado):
+    ALTA = "alta"
+    MEDIA = "media"
+    BAJA = "baja"
+
+
 class TipoActividad(_EnumEtiquetado):
     PLANEADA = "planeada"
     EXTRA = "extra"
@@ -100,6 +106,19 @@ class EstadoJornada(_EnumEtiquetado):
     CERRADA = "cerrada"
 
 
+class EstadoProyecto(_EnumEtiquetado):
+    EN_CURSO = "en_curso"
+    EN_PAUSA = "en_pausa"
+    COMPLETADO = "completado"
+    CANCELADO = "cancelado"
+
+
+class UnidadTiempo(_EnumEtiquetado):
+    SEMANAS = "semanas"
+    DIAS = "dias"
+    HORAS = "horas"
+
+
 class Recurrencia(_EnumEtiquetado):
     NINGUNA = "ninguna"
     DIARIA = "diaria"
@@ -137,4 +156,10 @@ _ETIQUETAS: dict[str, str] = {
     "si": "Sí",
     "dias_semana": "Días de la semana",
     "automatica": "Automática",
+    "en_pausa": "En pausa / Espera",
+    "completado": "Completado",
+    "cancelado": "Cancelado",
+    "semanas": "Semanas",
+    "dias": "Días laborales",
+    "horas": "Horas",
 }

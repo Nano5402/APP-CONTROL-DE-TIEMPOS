@@ -1,5 +1,127 @@
 # Changelog
 
+## [1.6.0] — 2026-12-14 — Integración de Módulo de Recordatorios Programados con Diseño Glassmorphism
+
+### Agregado
+- **Pantalla Integrada de Recordatorios Programados (`src/ui/pantallas/pantalla_recordatorios.py`)**:
+  - Nueva vista accesible desde la sección **OPERACIÓN DIARIA** de la barra lateral (`Recordatorios`) y desde el menú contextual de la bandeja del sistema.
+  - Conserva el 100% de las funciones de `app_recordatorios` (título, descripción opcional, fecha/hora con calendario desplegable, prioridades **Alta**, **Media** y **Baja**, edición con rearme automático de notificación, completado y eliminación) rediseñadas con estética **Glassmorphism** adaptable a los 4 temas visuales (`gente_util`, `claro`, `oscuro`, `pizarra`).
+  - Indicadores KPI en tiempo real (**Pendientes**, **Para hoy**, **Prioridad Alta**, **Completados**), chips de programación rápida (`+15 min`, `+1 hora`, `+3 horas`, `Mañana 08:00`), buscador instantáneo y filtros por estado y prioridad.
+  - Tarjetas ejecutivas con barra lateral semántica según prioridad, badges de estado (`Hoy`, `Atrasado`, `Notificado`, `Completado`) y botones directos de acción.
+- **Notificaciones Nativas por Prioridad, Sonidos y Diálogo Rápido (`src/ui/notificador_recordatorios.py`)**:
+  - Supervisión continua en segundo plano integrada en `CoordinadorRecordatoriosUI` (`src/ui/bandeja.py`).
+  - Generación vectorial automática de iconos circulares PNG por prioridad (Rojo = Alta, Ámbar = Media, Verde = Baja) sin requerir dependencias externas.
+  - Notificaciones Toast nativas en Windows (`winotify` si está disponible, con respaldo automático a `plyer`, bandeja del sistema y audio `QtMultimedia` diferenciado por prioridad), detección automática de recordatorios **ATRASADOS** (> 5 minutos), reacción animada de Utilín y ventana emergente con acciones rápidas (**Marcar completado**, **Posponer 10 min** y **Entendido**).
+- **Persistencia SQLite, Migración Alembic `0005` e Importación Automática (`src/services/recordatorios_programados.py`)**:
+  - Nueva tabla `recordatorios_programados` con migración Alembic `20261214_0005_recordatorios_programados.py`.
+  - Importación automática y sin duplicados al primer arranque desde `Desktop/app_recordatorios/recordatorios.db`, además de botón manual **Importar .db** en la interfaz.
+
+## [1.5.2] — 2026-11-28 — Restauración Auténtica de Ojos y Rostro 2.5D y Corrección de Saludo
+
+### Corregido
+- **Preservación Integral de los Ojos Originales de Utilín en 2.5D**:
+  - Se eliminó el reemplazo artificial del sprite de ojos por trazos o parches sintéticos en la ilustración 2.5D. En todo momento (reposo, físicas de levitación, squash & stretch e interacción), Utilín conserva su rostro auténtico, nítido y original de `src/assets/mascota_codex.png` con sus expresivos ojos azules brillantes, pupilas profundas y destellos de luz.
+  - Se restauró el archivo `src/assets/mascota_blink.png` a su versión original sin modificaciones sintéticas ni trazos dibujados artificialmente.
+- **Corrección de Saludo en Modo 2.5D**:
+  - Se corrigió el error en la animación de saludo (`SALUDAR`) en 2.5D, que alternaba erróneamente un sprite de ojos cerrados a 7.2 Hz produciendo un parpadeo acelerado y antinatural. Ahora Utilín ejecuta su saludo agitando fluidamente el brazo con `self._pix_wave` (`src/assets/mascota_wave.png`) manteniendo su rostro original y natural.
+
+## [1.5.1] — 2026-11-27 — Corrección Anatómica de Rascado 3D y Caminata 2.5D Sin Efecto Espejo Facial
+
+### Corregido
+- **Corrección de la Caminata 2.5D hacia la Izquierda (Sin Inversión en Rostro)**:
+  - Se solucionó el error en el modo Ilustración 2.5D donde caminar a la izquierda (`_direccion_caminar == -1`) aplicaba una transformación global en espejo (`t.scale(-1.0, 1.0)`), invirtiendo horizontalmente el logo asimétrico de "G" y la posición relativa de los ojos de Utilín.
+  - Se generaron sprites dedicados de paso izquierdo (`src/assets/mascota_walk1_l.png` y `src/assets/mascota_walk2_l.png`) que mantienen la orientación frontal auténtica e inalterada de la cabeza, el rostro y el isotipo "G", invirtiendo exclusivamente el avance de las extremidades inferiores y el torso con empalme anatómico perfecto.
+  - Se eliminó la inversión de coordenadas en el lienzo para que la ilustración 2.5D mantenga su fisonomía oficial en todas las direcciones.
+
+- **Rediseño Anatómico y Fotorrealista de la Pose de Rascarse en 3D (`utilin_3d_rascar.png`)**:
+  - Se rediseñó por completo la pose de rascado del modelo 3D real de Utilín: el brazo derecho ahora flexiona de forma natural a nivel del codo (~65°), con articulación esférica de felpa continua y la mano curvada posándose tiernamente sobre el bisel superior de la sien.
+  - Se eliminaron las desconexiones angulares y artefactos de corte rígido previos.
+  - Textura 100% fotorrealista de felpa de microfibra azul con especularidad idéntica al modelo 3D escaneado, acompañada de una inclinación sutil y curiosa de la cabeza y un balanceo rítmico suave (`math.sin(t * 10.0) * 2.8°`) al activarse desde el menú o durante comportamientos autónomos.
+
+## [1.5.0] — 2026-11-26 — Modo 3D Real 360° Articulado, Preservación Intacta del Modelo 2.5D y Limpieza de IA
+
+### Agregado
+- **Animaciones Articuladas Realistas Exclusivas para el Modelo 3D**:
+  - **Pose de Reposo Neutral 3D con Brazos Abajo (`utilin_3d_reposo.png`)**: El modelo 3D real de Utilín ahora descansa de pie con **ambos brazos abajo** de forma relajada y simétrica en textura de felpa 3D real, eliminando el brazo permanentemente levantado durante reposo (`RESPIRAR`), miradas al frente y caminata.
+  - **Guiño y Siesta en 3D (`utilin_3d_blink.png`)**: Ojos cerrados plácidos con sonrisa alegre en textura 3D para siesta, caricias y parpadeos biológicos.
+  - **Saludo Realista Moviendo la Mano en 3D (`utilin_3d_wave.png`)**: Al saludar en 3D, Utilín mantiene su pose orientada al usuario y oscila armónicamente de forma fluida (`math.sin(t * 8.0) * 4.0°`), eliminando el giro forzado de 360° anterior para un saludo tierno y orgánico.
+  - **Rascarse la Cabeza en 3D (`utilin_3d_rascar.png`)**: Postura articulada 3D donde Utilín lleva su patita a la sien con balanceo rítmico (`math.sin(t * 12.0) * 3.0°`), inclinación curiosa de cabeza y destellos brillantes (`✨`).
+  - **Preservación Total del Modelo 2.5D**: La ilustración 2.5D original (`mascota_codex.png`, `mascota_blink.png`, `mascota_walk1.png`, `mascota_walk2.png`) permanece 100% pura, intacta y sin ninguna modificación sintética, tal como fue concebida.
+- **Recuperación del Modelo 3D Original (`utilin_real.glb`)**:
+  - Extracción directa desde la caché binaria local tras sesión en Tripo3D.
+  - Modelo tridimensional completo con 2.429.955 vértices, 4.778.094 triángulos y texturas PBR completas.
+  - Exportado en `src/assets/utilin_real.glb` y fotogramas 360° en `src/assets/turntable/`.
+- **Motor 3D Turntable 360° Interactivo**:
+  - Giro libre en 360° con la rueda del ratón (`wheelEvent`) y rotación continua ligada a la mirada hacia el cursor (`yaw_deg`).
+- **Conmutación Inmediata 3D / 2.5D**:
+  - Clic derecho en la mascota: `Activar Modo 3D Real (360°)` / `Cambiar a Ilustración 2.5D`.
+
+### Modificado / Limpieza
+- **Eliminación Completa de Componentes de IA en la Interfaz**:
+  - Desconexión del servicio de Ollama local (`ServicioUtilinIA`) en `VentanaPrincipal` y `MascotaWidget`.
+  - Ocultamiento de la barra de chat y botones de consulta IA en `GloboTextoWidget`. El globo de texto queda enfocado exclusivamente en su propósito central: cronómetro en vivo, título de la actividad, botones directos de acción (Abrir app, Pausar, Finalizar) y consejos amigables sin conexión.
+  - Eliminación de la opción "Hablar con Utilín IA" del menú contextual de la mascota, reemplazada por interacciones táctiles vivas.
+  - Mantenimiento retrocompatible de firmas y métodos para asegurar que el 100% de la suite de pruebas automatizadas siga pasando.
+
+## [1.4.0] — 2026-11-26 — Macro-tareas y Proyectos de Largo Plazo (Lead Time vs. Effort Time)
+
+### Agregado
+- **Migración de base de datos `0004`**:
+  - Nueva tabla `macro_tareas` para registrar iniciativas de semanas o meses de duración.
+  - Relación `actividades.macro_tarea_id` para enlazar sesiones de trabajo del cronómetro diario con proyectos de largo plazo.
+- **Servicio `ServicioMacroTareas` (`services/macrotareas.py`)**:
+  - Motor de conversión de unidades laborales estándar: semanas (40h), días laborales (8h) y horas.
+  - Cálculo automático de **Lead Time** (días calendario transcurridos desde el encargo).
+  - Cálculo de **Effort Time** (horas de dedicación efectiva real acumuladas de forma manual o mediante el cronómetro).
+  - Indicador de **Eficiencia de Flujo** (`%` de tiempo laboral invertido vs. tiempo transcurrido).
+  - Estimación de días de espera y pausas externas del proyecto.
+  - Botón de acción `vincular_actividad_a_hoy` para agregar bloques de trabajo directo al plan diario.
+- **Interfaz en `PantallaPlaneacion` (`ui/pantallas/pantalla_planeacion.py` y `ui/pantallas/componente_macrotareas.py`)**:
+  - Barra superior de navegación por pestañas segmentadas: `[ 📅 Tablero Semanal ]` y `[ 🚀 Proyectos & Macro-tareas ]`.
+  - Tarjetas ejecutivas con barra de flujo visual bicolor (verde para trabajo activo, gris para tiempo en espera).
+  - Diálogo modal para alta y edición de macro-tareas con selector de fechas, conversión en tiempo real de unidades y notas de justificación de esperas.
+  - Panel superior con KPIs consolidados en tiempo real: conteo de proyectos, esfuerzo acumulado en horas y eficiencia promedio.
+- Pruebas unitarias completas en `tests/test_macrotareas.py` y ampliación de `tests/test_planeacion.py` (134 pruebas pasando al 100%).
+
+## [1.3.0] — 2026-11-26 — Motor Volumétrico 3.5D de Utilín y Optimización de Rendimiento
+
+### Agregado
+- **Perspectiva y Profundidad 3.5D en tiempo real (60 FPS)**:
+  - Seguimiento del cursor del ratón en dos ejes con sesgado de profundidad (`Yaw depth shear`) y compresión vertical (`Pitch foreshortening`).
+  - Iluminación volumétrica con resplandor especular dinámico en la cúpula de la cabeza y luz de rebote inferior (*ground bounce light*).
+  - Sombra de contacto multicapa en el suelo: núcleo nítido de Oclusión Ambiental (AO) + penumbra difusa + onda expansiva de impacto (*ground shockwave ripple ring*).
+  - Físicas elásticas orgánicas (*Squash & Stretch* amortiguado estilo Disney/Pixar) con micro-vibración de ronroneo y ojitos cerrados al acariciarlo con el ratón.
+- **Optimización para equipos de 8 GB de RAM**:
+  - Carga diferida (*lazy loading*) de sprites, iconos y recursos pesados para acelerar el arranque en frío.
+  - Huella de memoria mínima: consumo medido de apenas ~65 MB de RAM para la mascota flotante (< 0.8% del sistema) y ~170 MB para la aplicación completa.
+  - Menos del 0.5% de uso de CPU y < 15 MB de VRAM en tarjeta de video.
+
+## [1.2.0] — 2026-11-23 — Mascota Virtual Interactiva «UTILÍN» y Asistente IA
+
+### Agregado
+- **Widget flotante multimonitor (`ui/mascota_widget.py`)**:
+  - Mascota viva de escritorio con ventana transparente (`WA_TranslucentBackground`) y arrastre libre a cualquier monitor.
+  - Ciclo de caminata bidireccional con paso activo y volteo horizontal automático al arrastrarlo.
+  - Sistema biológico de parpadeo con variación aleatoria y doble guiño natural.
+  - Emotes flotantes estilo *VS Code Pets* (corazones, notas musicales, estrellas, destellos y Zzz en siesta).
+- **Asistente IA y Modo Copiloto (`services/ia_utilin.py`)**:
+  - Integración de lenguaje natural con soporte de Gemini y motor local de respaldo offline por patrones y árbol de decisiones.
+  - Navegación inteligente a pantallas de la app, inicio/pausa de tareas por comandos de voz/texto, consulta de productividad y cálculo rápido de horas.
+  - Globo de diálogo expandible con reloj en vivo, botones de acción contextuales y scroll adaptativo.
+
+## [1.1.0] — 2026-11-12 — Tablero Colaborativo de Planeación Semanal
+
+### Agregado
+- **Migración de base de datos `0003`**:
+  - Tabla `items_planeacion` con soporte de responsable, día de la semana, fecha de semana, prioridad y tiempo estimado.
+- **Servicio `ServicioPlaneacion` (`services/planeacion.py`)**:
+  - Operaciones de alta, edición, alternancia de completado y traslado de tareas directamente a la jornada de hoy (`pasar_a_plan_hoy`).
+  - Listado de responsables conocidos y cálculo automático del lunes de cada semana.
+- **Pantalla de Planeación Semanal (`ui/pantallas/pantalla_planeacion.py`)**:
+  - Tablero Kanban organizado por columnas de lunes a sábado con tarjetas dinámicas con código de color por prioridad y categoría.
+  - Navegación entre semanas, buscador en vivo, filtros por responsable y estado.
+  - Menú contextual rápido para mover tareas entre días con un solo clic.
+
 ## [1.0.0] — 2026-11-09 — Fase 9: empaquetado sin administrador, versión portable, identidad Gente Util y documentación v1.0
 
 ### Agregado

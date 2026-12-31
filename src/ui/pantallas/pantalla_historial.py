@@ -224,8 +224,12 @@ class PantallaHistorial(QWidget):
         splitter.setStretchFactor(1, 2)
         layout.addWidget(splitter, 1)
 
-        self._cargar_combos()
-        self.aplicar_filtros()
+        self._cargado: bool = False
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_cargado", False):
+            self.refrescar()
 
     def _rango_hoy(self) -> None:
         h = QDate.currentDate()
@@ -278,6 +282,7 @@ class PantallaHistorial(QWidget):
                 self.combo_tipo.addItem(t.etiqueta(), t.value)
 
     def refrescar(self) -> None:
+        self._cargado = True
         self._cargar_combos()
         self.aplicar_filtros()
 

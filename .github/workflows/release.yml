@@ -1,0 +1,67 @@
+name: Publicar Release Windows x64
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Etiqueta de la versión a publicar (ej. v1.3.0)"
+        required: true
+        default: "v1.3.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-x64:
+    name: Compilar Instalador Único PC x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12 (x64)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+          cache: "pip"
+
+      - name: Instalar dependencias y PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Ejecutar suite de pruebas automatizadas
+        run: pytest -q
+
+      - name: Compilar binario x64 con PyInstaller
+        run: pyinstaller --noconfirm --clean --workpath build/work --distpath dist build/control_tiempos.spec
+
+      - name: Construir instalador único Windows x64 (.exe sin UAC)
+        run: |
+          python build/construir_instalador_x64.py dist/Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe
+          python build/empaquetar_portable.py
+
+      - name: Verificar instalación silenciosa del Setup x64
+        shell: pwsh
+        run: |
+          $tmpInst = Join-Path $env:RUNNER_TEMP "ct_verify_install"
+          $p = Start-Process -FilePath "dist/Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe" -ArgumentList @("--silent", "--dir=$tmpInst", "--no-shortcuts", "--no-autostart") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Instalación silenciosa falló con código $($p.ExitCode)" }
+          $env:CONTROL_TIEMPOS_DATA_DIR = Join-Path $tmpInst "datos_ci"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p2 = Start-Process -FilePath (Join-Path $tmpInst "ControlTiempos.exe") -ArgumentList "--verificar-ui" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Verificación UI falló con código $($p2.ExitCode)" }
+
+      - name: Publicar archivos descargables en GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: "Control de Tiempos — Gente Útil ${{ github.event.inputs.tag || github.ref_name }}"
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist/Control_de_Tiempos_Gente_Util_PC_x64_Setup.exe
+            dist/ControlTiempos-Portable-v*.zip

@@ -32,6 +32,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QCursor,
     QFont,
     QLinearGradient,
     QMouseEvent,
@@ -58,6 +59,7 @@ from PySide6.QtWidgets import (
 from config import rutas
 from ui.iconos import configurar_boton, obtener_icono
 from ui.mini_widget import formatear_reloj_hms
+from ui.motor_3d_utilin import renderizar_utilin_3d
 
 
 class HiloConsultaIA(QThread):
@@ -83,8 +85,8 @@ class HiloConsultaIA(QThread):
 class GloboTextoWidget(QWidget):
     """Globo de diálogo tipo cómic vectorial moderno con cuerpo redondeado, sombra y chat IA."""
 
-    _ancho_compacto: int = 276
-    _ancho_expandido: int = 310
+    _ancho_compacto: int = 300
+    _ancho_expandido: int = 330
 
     def __init__(
         self,
@@ -178,7 +180,7 @@ class GloboTextoWidget(QWidget):
 
         self.lbl_actividad = QLabel("Doble clic para abrir app", self.scroll_mensaje)
         self.lbl_actividad.setWordWrap(True)
-        self.lbl_actividad.setFixedWidth(244)
+        self.lbl_actividad.setFixedWidth(264)
         self.lbl_actividad.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_actividad.setStyleSheet(
             "color: #64748B; font-size: 10.5px; font-weight: 500; background: transparent; border: none; padding: 1px 2px;"
@@ -255,6 +257,7 @@ class GloboTextoWidget(QWidget):
         )
         configurar_boton(self.btn_chat, "message-square", color="#003D95", tamano=13)
         self.btn_chat.clicked.connect(self.alternar_modo_chat)
+        self.btn_chat.setVisible(False)
         self.fila_acciones.addWidget(self.btn_chat)
 
         self.layout_globo.addLayout(self.fila_acciones)
@@ -263,12 +266,12 @@ class GloboTextoWidget(QWidget):
         self.widget_chat = QFrame(self)
         self.widget_chat.setVisible(False)
         self.widget_chat.setStyleSheet(
-            "QFrame { background-color: #FFFFFF; border: 1.2px solid #CBD5E1; border-radius: 14px; }"
+            "QFrame { background-color: #FFFFFF; border: 1.2px solid #CBD5E1; border-radius: 15px; }"
         )
-        self.widget_chat.setFixedHeight(28)
+        self.widget_chat.setFixedHeight(30)
         layout_input_chat = QHBoxLayout(self.widget_chat)
         layout_input_chat.setAlignment(Qt.AlignmentFlag.AlignVCenter)
-        layout_input_chat.setContentsMargins(10, 2, 3, 2)
+        layout_input_chat.setContentsMargins(12, 2, 4, 2)
         layout_input_chat.setSpacing(4)
 
         self.txt_pregunta = QLineEdit(self.widget_chat)
@@ -331,13 +334,14 @@ class GloboTextoWidget(QWidget):
         """Abre o cierra la barra de chat de Utilín."""
         self._modo_chat = not self._modo_chat
         self.widget_chat.setVisible(self._modo_chat)
+        self.btn_chat.setVisible(not self._modo_chat and not self._modo_respuesta_ia)
 
         if self._modo_chat or self._modo_respuesta_ia:
             self.setFixedWidth(self._ancho_expandido)
-            self.lbl_actividad.setFixedWidth(278)
+            self.lbl_actividad.setFixedWidth(290)
         else:
             self.setFixedWidth(self._ancho_compacto)
-            self.lbl_actividad.setFixedWidth(244)
+            self.lbl_actividad.setFixedWidth(264)
 
         if self._modo_chat:
             self.txt_pregunta.setFocus()
@@ -359,10 +363,11 @@ class GloboTextoWidget(QWidget):
     def mostrar_pensando(self) -> None:
         self._modo_respuesta_ia = True
         self.setFixedWidth(self._ancho_expandido)
-        self.lbl_actividad.setFixedWidth(278)
+        self.lbl_actividad.setFixedWidth(290)
         self.espaciador_izq.setVisible(False)
         self.btn_volver_reloj.setVisible(True)
         self.btn_copiar.setVisible(False)
+        self.btn_chat.setVisible(False)
         self.btn_abrir.setVisible(False)
         self.btn_pausar.setVisible(False)
         self.btn_finalizar.setVisible(False)
@@ -390,6 +395,7 @@ class GloboTextoWidget(QWidget):
         self.setFixedWidth(self._ancho_expandido)
         self.espaciador_izq.setVisible(False)
         self.btn_volver_reloj.setVisible(True)
+        self.btn_chat.setVisible(False)
 
         titulos_accion = {
             "INICIAR_ACTIVIDAD": "Tarea en marcha",
@@ -413,7 +419,7 @@ class GloboTextoWidget(QWidget):
             "color: #003D95; font-size: 11.5px; font-weight: 800; background: transparent; border: none;"
         )
 
-        self.lbl_actividad.setFixedWidth(278)
+        self.lbl_actividad.setFixedWidth(290)
         self.lbl_actividad.setText(mensaje)
         self.lbl_actividad.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.lbl_actividad.setStyleSheet(
@@ -435,7 +441,7 @@ class GloboTextoWidget(QWidget):
 
         # Altura dinámica según contenido del mensaje
         self.lbl_actividad.adjustSize()
-        h_req = self.lbl_actividad.heightForWidth(264)
+        h_req = self.lbl_actividad.heightForWidth(276)
         if h_req <= 0:
             h_req = self.lbl_actividad.sizeHint().height()
         alto_scroll = max(34, min(140, h_req + 8))
@@ -448,12 +454,14 @@ class GloboTextoWidget(QWidget):
         self.btn_volver_reloj.setVisible(False)
         self.btn_copiar.setVisible(False)
         self.espaciador_izq.setVisible(True)
+        self.btn_chat.setVisible(False)
 
         if not self._modo_chat:
             self.setFixedWidth(self._ancho_compacto)
-            self.lbl_actividad.setFixedWidth(244)
+            self.lbl_actividad.setFixedWidth(264)
         else:
-            self.lbl_actividad.setFixedWidth(278)
+            self.setFixedWidth(self._ancho_expandido)
+            self.lbl_actividad.setFixedWidth(290)
 
         self.lbl_actividad.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_actividad.setStyleSheet(
@@ -579,13 +587,38 @@ def _dibujar_zzz(p: QPainter, cx: float, cy: float, sz: float = 12.0, alpha: int
     p.drawPath(path)
 
 
+def _dibujar_nota_musical(p: QPainter, cx: float, cy: float, sz: float = 12.0, alpha: int = 255) -> None:
+    """Dibuja una pequeña nota musical flotante de alegría o silbido."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(13, 148, 136, alpha), max(1.5, sz * 0.16)))
+    p.setBrush(QColor(45, 212, 191, alpha))
+    r_cabeza = sz * 0.28
+    p.drawEllipse(QPointF(cx - sz * 0.22, cy + sz * 0.22), r_cabeza, r_cabeza * 0.75)
+    p.drawLine(QPointF(cx + sz * 0.04, cy + sz * 0.20), QPointF(cx + sz * 0.04, cy - sz * 0.40))
+    p.drawLine(QPointF(cx + sz * 0.04, cy - sz * 0.40), QPointF(cx + sz * 0.38, cy - sz * 0.22))
+    p.restore()
+
+
+def _dibujar_destello(p: QPainter, cx: float, cy: float, sz: float = 11.0, alpha: int = 255) -> None:
+    """Dibuja un destello brillante tipo chispa mágica/motivación."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(2, 132, 199, alpha), 1.6))
+    p.setBrush(QColor(56, 189, 248, alpha))
+    p.drawLine(QPointF(cx, cy - sz * 0.45), QPointF(cx, cy + sz * 0.45))
+    p.drawLine(QPointF(cx - sz * 0.45, cy), QPointF(cx + sz * 0.45, cy))
+    p.drawEllipse(QPointF(cx, cy), sz * 0.18, sz * 0.18)
+    p.restore()
+
+
 class UtilinRender3DWidget(QWidget):
-    """Lienzo de mascota virtual 3D con ciclo de caminata, expresiones, siesta y físicas de rebote."""
+    """Lienzo de mascota virtual 3D con ciclo de caminata, expresiones, siesta, parpadeo y físicas de rebote."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(176, 196)
+        self.setFixedSize(216, 210)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
         self._t: float = 0.0
@@ -593,18 +626,61 @@ class UtilinRender3DWidget(QWidget):
         self._tilt_objetivo: float = 0.0
         self._jump_y: float = 0.0
 
+        # Físicas elásticas Squash & Stretch (resorte tipo Disney/Pixar)
+        self._squash_x: float = 1.0
+        self._squash_y: float = 1.0
+        self._squash_vel_x: float = 0.0
+        self._squash_vel_y: float = 0.0
+
+        # Conciencia espacial 3D y seguimiento del cursor en 2 ejes (Yaw y Pitch)
+        self._gaze_tilt: float = 0.0
+        self._gaze_objetivo: float = 0.0
+        self._pitch_mirada: float = 0.0
+        self._pitch_objetivo: float = 0.0
+
+        # Motor de renderizado: False = Utilín Original HD (este bebé), True = Malla 3D Poligonal
+        self._modo_3d_puro: bool = False
+        self._yaw_3d: float = 0.0
+        self._pitch_3d: float = 0.0
+        self._wave_arm_t: float = 0.4
+        self._walk_cycle_t: float = 0.0
+
+        # Dinámica 3D de impacto contra el suelo (Shockwave ripple ring)
+        self._ground_impact_t: float = 1.0
+
+        # Ronroneo elástico 3D por caricias interactivas
+        self._caricia_purr_t: float = 0.0
+
         # Físicas de caminata al arrastrar o paseo libre
         self._esta_caminando: bool = False
         self._direccion_caminar: int = 1  # 1 = derecha, -1 = izquierda
         self._distancia_caminar: float = 0.0
         self._tiempo_quieto: float = 0.0
 
-        # Animación de saludo periódico (cada 10 segundos)
-        self._temporizador_saludo: float = 0.0
-        self._intervalo_saludo: float = 10.0
+        # Sistema biológico de parpadeo natural (con doble parpadeo aleatorio)
+        self._temporizador_parpadeo: float = random.uniform(2.2, 4.6)
+        self._parpadeando: bool = False
+        self._tiempo_parpadeo: float = 0.0
+        self._duracion_parpadeo: float = 0.13
+        self._es_doble_parpadeo: bool = False
+        self._pausa_doble: float = 0.0
+
+        # Motor de comportamientos vivos de NPC (Idle Behaviors)
+        self._comportamiento_idle: str = "RESPIRAR"  # RESPIRAR, MIRAR_LADOS, SALUDAR, ESTIRAR
+        self._tiempo_comportamiento: float = 0.0
+        self._temporizador_proximo_idle: float = random.uniform(6.0, 12.0)
+        self._tilt_mirada: float = 0.0
+
+        # Saludo forzado manual o de evento (animación realista con la mano)
         self._saludando: bool = False
         self._tiempo_saludo: float = 0.0
         self._duracion_saludo: float = 2.4
+        self._temporizador_saludo: float = 0.0
+
+        # Rascarse la cabeza (animación realista con la mano y giro curioso)
+        self._rascando: bool = False
+        self._tiempo_rascar: float = 0.0
+        self._duracion_rascar: float = 2.2
 
         # Estados de mascota virtual
         self._durmiendo: bool = False
@@ -618,14 +694,41 @@ class UtilinRender3DWidget(QWidget):
         # Cargar poses 3D ultra-nítidas
         d = rutas.carpeta_assets()
         p_neutral = d / "mascota_codex.png"
+        p_blink = d / "mascota_blink.png"
         p_wave = d / "mascota_wave.png"
         p_walk1 = d / "mascota_walk1.png"
         p_walk2 = d / "mascota_walk2.png"
 
         self._pix_neutral = QPixmap(str(p_neutral)) if p_neutral.is_file() else QPixmap()
-        self._pix_wave = QPixmap(str(p_wave)) if p_wave.is_file() else self._pix_neutral
-        self._pix_walk1 = QPixmap(str(p_walk1)) if p_walk1.is_file() else self._pix_neutral
-        self._pix_walk2 = QPixmap(str(p_walk2)) if p_walk2.is_file() else self._pix_neutral
+        self._pix_blink = QPixmap(str(p_blink)) if p_blink.is_file() else self._pix_neutral
+        self.__pix_wave: QPixmap | None = None
+        self.__pix_walk1: QPixmap | None = None
+        self.__pix_walk2: QPixmap | None = None
+        self.__pix_walk1_l: QPixmap | None = None
+        self.__pix_walk2_l: QPixmap | None = None
+        self.__pix_walk1_l: QPixmap | None = None
+        self.__pix_walk2_l: QPixmap | None = None
+
+        # Cargar fotogramas de rotación 360° auténtica (Turntable 3D)
+        self._turntable_frames: list[QPixmap] = []
+        d_turntable = d / "turntable"
+        if d_turntable.is_dir():
+            for i in range(36):
+                p_f = d_turntable / f"frame_{i:02d}.png"
+                if p_f.is_file():
+                    self._turntable_frames.append(QPixmap(str(p_f)))
+
+        # Poses articuladas realistas del MODELO 3D (brazo abajo en reposo, saludo, rascarse)
+        p_3d_reposo = d / "utilin_3d_reposo.png"
+        p_3d_blink = d / "utilin_3d_blink.png"
+        p_3d_wave = d / "utilin_3d_wave.png"
+        p_3d_rascar = d / "utilin_3d_rascar.png"
+
+        base_3d = self._turntable_frames[0] if self._turntable_frames else self._pix_neutral
+        self._pix_3d_reposo = QPixmap(str(p_3d_reposo)) if p_3d_reposo.is_file() else base_3d
+        self._pix_3d_blink = QPixmap(str(p_3d_blink)) if p_3d_blink.is_file() else self._pix_3d_reposo
+        self._pix_3d_wave = QPixmap(str(p_3d_wave)) if p_3d_wave.is_file() else base_3d
+        self._pix_3d_rascar = QPixmap(str(p_3d_rascar)) if p_3d_rascar.is_file() else self._pix_3d_reposo
 
         # Timer de física y animación fluido (30ms / ~33 FPS con mínimo consumo)
         self._timer_anim = QTimer(self)
@@ -634,12 +737,127 @@ class UtilinRender3DWidget(QWidget):
         self._timer_anim.start()
 
     def pixmap(self) -> QPixmap:
-        """Devuelve el pixmap 3D neutral de Utilín para compatibilidad."""
+        """Devuelve el pixmap neutral de Utilín para compatibilidad."""
         return self._pix_neutral
+
+    @property
+    def _pix_reposo(self) -> QPixmap:
+        """Pose con ambos brazos abajo (exclusiva del modelo 3D)."""
+        return self._pix_3d_reposo
+
+    @property
+    def _pix_rascar(self) -> QPixmap:
+        """Pose rascándose la cabeza con la mano (exclusiva del modelo 3D)."""
+        return self._pix_3d_rascar
+
+    def forzar_rascar(self) -> None:
+        """Dispara la animación realista de rascarse la cabeza con la mano."""
+        self._rascando = True
+        self._tiempo_rascar = 0.0
+        self._saludando = False
+        self._durmiendo = False
+        self._comportamiento_idle = "RESPIRAR"
+        self.agregar_emote("sparkle", offset_x=34.0)
+
+    @property
+    def _pix_wave(self) -> QPixmap:
+        if self.__pix_wave is None:
+            p = rutas.carpeta_assets() / "mascota_wave.png"
+            self.__pix_wave = QPixmap(str(p)) if p.is_file() else self._pix_neutral
+        return self.__pix_wave
+
+    @_pix_wave.setter
+    def _pix_wave(self, val: QPixmap) -> None:
+        self.__pix_wave = val
+
+    @property
+    def _pix_walk1(self) -> QPixmap:
+        if self.__pix_walk1 is None:
+            p = rutas.carpeta_assets() / "mascota_walk1.png"
+            self.__pix_walk1 = QPixmap(str(p)) if p.is_file() else self._pix_neutral
+        return self.__pix_walk1
+
+    @_pix_walk1.setter
+    def _pix_walk1(self, val: QPixmap) -> None:
+        self.__pix_walk1 = val
+
+    @property
+    def _pix_walk2(self) -> QPixmap:
+        if self.__pix_walk2 is None:
+            p = rutas.carpeta_assets() / "mascota_walk2.png"
+            self.__pix_walk2 = QPixmap(str(p)) if p.is_file() else self._pix_neutral
+        return self.__pix_walk2
+
+    @_pix_walk2.setter
+    def _pix_walk2(self, val: QPixmap) -> None:
+        self.__pix_walk2 = val
+
+    @property
+    def _pix_walk1_l(self) -> QPixmap:
+        if self.__pix_walk1_l is None:
+            p = rutas.carpeta_assets() / "mascota_walk1_l.png"
+            self.__pix_walk1_l = QPixmap(str(p)) if p.is_file() else self._pix_walk1
+        return self.__pix_walk1_l
+
+    @_pix_walk1_l.setter
+    def _pix_walk1_l(self, val: QPixmap) -> None:
+        self.__pix_walk1_l = val
+
+    @property
+    def _pix_walk2_l(self) -> QPixmap:
+        if self.__pix_walk2_l is None:
+            p = rutas.carpeta_assets() / "mascota_walk2_l.png"
+            self.__pix_walk2_l = QPixmap(str(p)) if p.is_file() else self._pix_walk2
+        return self.__pix_walk2_l
+
+    @_pix_walk2_l.setter
+    def _pix_walk2_l(self, val: QPixmap) -> None:
+        self.__pix_walk2_l = val
+
+    @property
+    def _pix_walk1_l(self) -> QPixmap:
+        if self.__pix_walk1_l is None:
+            p = rutas.carpeta_assets() / "mascota_walk1_l.png"
+            self.__pix_walk1_l = QPixmap(str(p)) if p.is_file() else self._pix_walk1
+        return self.__pix_walk1_l
+
+    @_pix_walk1_l.setter
+    def _pix_walk1_l(self, val: QPixmap) -> None:
+        self.__pix_walk1_l = val
+
+    @property
+    def _pix_walk2_l(self) -> QPixmap:
+        if self.__pix_walk2_l is None:
+            p = rutas.carpeta_assets() / "mascota_walk2_l.png"
+            self.__pix_walk2_l = QPixmap(str(p)) if p.is_file() else self._pix_walk2
+        return self.__pix_walk2_l
+
+    @_pix_walk2_l.setter
+    def _pix_walk2_l(self, val: QPixmap) -> None:
+        self.__pix_walk2_l = val
 
     def set_inclinacion_arrastre(self, inclinacion_grados: float) -> None:
         """Aplica inclinación en el aire cuando se arrastra por la pantalla."""
         self._tilt_objetivo = max(-14.0, min(14.0, inclinacion_grados))
+
+    def set_gaze_objetivo(self, lean: float) -> None:
+        """Ajusta suavemente la inclinación horizontal de la mirada (yaw 3D) hacia el cursor."""
+        self._gaze_objetivo = max(-3.5, min(3.5, lean))
+
+    def set_pitch_objetivo(self, pitch: float) -> None:
+        """Ajusta suavemente la inclinación vertical de la cabeza (pitch 3D) hacia el cursor."""
+        self._pitch_objetivo = max(-3.2, min(3.2, pitch))
+
+    def wheelEvent(self, event) -> None:
+        """Permite al usuario rotar libremente a Utilín en 360° con la rueda del ratón."""
+        if self._modo_3d_puro:
+            delta = event.angleDelta().y()
+            if delta != 0:
+                self._yaw_3d -= (delta / 120.0) * 18.0
+                self.update()
+                event.accept()
+                return
+        super().wheelEvent(event)
 
     def registrar_movimiento(self, vx: float) -> None:
         """Registra el desplazamiento horizontal para cambiar a pose caminando (izq/der)."""
@@ -651,7 +869,6 @@ class UtilinRender3DWidget(QWidget):
             self._esta_caminando = True
             self._distancia_caminar += abs(vx)
             self._saludando = False
-            self._temporizador_saludo = 0.0
             if self._durmiendo:
                 self.despertar()
         elif vx > 0.8:
@@ -659,7 +876,6 @@ class UtilinRender3DWidget(QWidget):
             self._esta_caminando = True
             self._distancia_caminar += abs(vx)
             self._saludando = False
-            self._temporizador_saludo = 0.0
             if self._durmiendo:
                 self.despertar()
 
@@ -670,13 +886,36 @@ class UtilinRender3DWidget(QWidget):
         self._tiempo_quieto = 0.0
 
     def activar_saltito(self) -> None:
-        """Efecto rebote táctil (hop) al hacer clic con corazoncito amoroso."""
-        self._jump_y = -9.0
-        self._temporizador_saludo = 0.0
+        """Efecto rebote táctil (hop) elástico con corazoncito amoroso."""
+        self._jump_y = -10.0
+        self._squash_y = 1.15
+        self._squash_x = 0.88
+        self._squash_vel_y = 1.2
         if self._durmiendo:
             self.despertar()
         else:
             self.agregar_emote("heart")
+
+    def impacto_suelo(self) -> None:
+        """Aplastamiento elástico 3D (squash) con onda expansiva al aterrizar."""
+        self._jump_y = 2.5
+        self._squash_y = 0.68
+        self._squash_x = 1.34
+        self._squash_vel_y = 8.5
+        self._ground_impact_t = 0.0
+        self.agregar_emote("sparkle", offset_x=-22.0)
+        self.agregar_emote("sparkle", offset_x=22.0)
+
+    def acariciar(self) -> None:
+        """Reacciona a caricias con ronroneo elástico 3D, ojos felices y corazoncitos."""
+        self._caricia_purr_t = 0.85
+        self._squash_y = 0.90
+        self._squash_x = 1.10
+        self._squash_vel_y = 6.0
+        if self._durmiendo:
+            self.despertar()
+        self.agregar_emote("heart")
+        self.agregar_emote("heart", offset_x=random.choice([-16.0, 16.0]))
 
     def agregar_emote(self, tipo: str = "heart", offset_x: float = 0.0) -> None:
         """Genera un emote flotante estilo mascota virtual que asciende y se desvanece."""
@@ -701,12 +940,15 @@ class UtilinRender3DWidget(QWidget):
         if durmiendo:
             self._saludando = False
             self._esta_caminando = False
+            self._comportamiento_idle = "RESPIRAR"
 
     def despertar(self) -> None:
         """Despierta a Utilín con sorpresa y un salto alegre."""
         if self._durmiendo:
             self._durmiendo = False
-            self._jump_y = -9.0
+            self._jump_y = -10.0
+            self._squash_y = 1.14
+            self._squash_x = 0.88
             self.agregar_emote("star")
             self.forzar_saludo()
 
@@ -726,7 +968,9 @@ class UtilinRender3DWidget(QWidget):
     def activar_eureka(self) -> None:
         """Dispara reacción alegre de respuesta encontrada: salto, estrellitas y saludo."""
         self._pensando = False
-        self._jump_y = -10.0
+        self._jump_y = -11.0
+        self._squash_y = 1.16
+        self._squash_x = 0.86
         self.agregar_emote("star", -16.0)
         self.agregar_emote("star", 16.0)
         self.forzar_saludo()
@@ -741,7 +985,7 @@ class UtilinRender3DWidget(QWidget):
         dt = 0.030
         self._t += dt
 
-        # Actualizar emotes flotantes
+        # 1. Actualizar emotes flotantes
         for em in self._emotes:
             em["x"] += em["vx"] * dt
             em["y"] += em["vy"] * dt
@@ -749,41 +993,172 @@ class UtilinRender3DWidget(QWidget):
             em["alpha"] = max(0.0, 255.0 * (1.0 - (em["vida"] / em["max_vida"])))
         self._emotes = [em for em in self._emotes if em["vida"] < em["max_vida"]]
 
-        # Si está durmiendo, emitir burbujitas Zzz periódicas
+        # 2. Sistema biológico de parpadeo natural
         if self._durmiendo:
+            self._parpadeando = True  # Ojos cerrados plácidamente en la siesta
             self._tiempo_siesta += dt
             if self._tiempo_siesta >= 1.6:
                 self._tiempo_siesta = 0.0
-                self.agregar_emote("zzz", offset_x=random.uniform(8.0, 24.0))
-
-        # Control del saludo periódico cada 12 segundos (si está despierto y quieto)
-        if not self._esta_caminando and not self._pensando and not self._durmiendo:
-            if not self._saludando:
-                self._temporizador_saludo += dt
-                if self._temporizador_saludo >= self._intervalo_saludo:
-                    self._saludando = True
-                    self._tiempo_saludo = 0.0
-                    self._temporizador_saludo = 0.0
+                self.agregar_emote("zzz", offset_x=random.uniform(8.0, 22.0))
+        else:
+            if not self._parpadeando:
+                if self._pausa_doble > 0.0:
+                    self._pausa_doble -= dt
+                    if self._pausa_doble <= 0.0:
+                        self._parpadeando = True
+                        self._tiempo_parpadeo = 0.0
+                        self._es_doble_parpadeo = False
+                else:
+                    self._temporizador_parpadeo -= dt
+                    if self._temporizador_parpadeo <= 0.0:
+                        self._parpadeando = True
+                        self._tiempo_parpadeo = 0.0
+                        self._es_doble_parpadeo = (random.random() < 0.28)
             else:
+                self._tiempo_parpadeo += dt
+                if self._tiempo_parpadeo >= self._duracion_parpadeo:
+                    self._parpadeando = False
+                    if self._es_doble_parpadeo:
+                        self._pausa_doble = 0.08  # Micro pausa de 80ms antes del segundo guiño
+                    else:
+                        self._temporizador_parpadeo = random.uniform(2.5, 5.0)
+
+        # 3. Físicas elásticas Squash & Stretch (resorte amortiguado hacia 1.0)
+        k_resorte = 26.0
+        d_amort = 5.2
+        fy = (1.0 - self._squash_y) * k_resorte - self._squash_vel_y * d_amort
+        self._squash_vel_y += fy * dt
+        self._squash_y += self._squash_vel_y * dt
+
+        fx = (1.0 - self._squash_x) * k_resorte - self._squash_vel_x * d_amort
+        self._squash_vel_x += fx * dt
+        self._squash_x += self._squash_vel_x * dt
+
+        # Micro-vibración de ronroneo en caricia interactiva
+        if self._caricia_purr_t > 0.0:
+            self._caricia_purr_t -= dt
+            self._squash_y += math.sin(self._t * 38.0) * 0.016 * (self._caricia_purr_t / 0.85)
+
+        # 4. Amortiguación elástica de inclinación de arrastre y mirada 3D (Yaw y Pitch)
+        self._tilt_deg += (self._tilt_objetivo - self._tilt_deg) * 0.25
+        self._gaze_tilt += (self._gaze_objetivo - self._gaze_tilt) * 0.16
+        self._pitch_mirada += (self._pitch_objetivo - self._pitch_mirada) * 0.16
+
+        # Físicas y rotación del motor 3D
+        if self._esta_caminando:
+            self._walk_cycle_t += dt * 8.5
+            waddle_yaw = math.sin(self._distancia_caminar * 0.15) * 8.0
+            base_yaw = 28.0 if self._direccion_caminar == 1 else -28.0
+            target_yaw = base_yaw + waddle_yaw
+            self._yaw_3d += (target_yaw - self._yaw_3d) * 0.20
+        elif self._saludando or self._comportamiento_idle == "SALUDAR":
+            self._wave_arm_t += dt * 7.5
+            self._yaw_3d += (-6.0 - self._yaw_3d) * 0.18
+        elif self._rascando or self._comportamiento_idle == "RASCAR":
+            self._yaw_3d += (8.0 - self._yaw_3d) * 0.18
+        elif self._durmiendo:
+            # En siesta 3D se acomoda descansando en ángulo relajado
+            self._yaw_3d += (32.0 - self._yaw_3d) * 0.12
+        else:
+            self._wave_arm_t = 0.4
+            target_yaw = max(-55.0, min(55.0, (self._gaze_objetivo + self._tilt_mirada) * 12.0))
+            target_pitch = max(-25.0, min(25.0, self._pitch_objetivo * 7.0))
+            self._yaw_3d += (target_yaw - self._yaw_3d) * 0.16
+            self._pitch_3d += (target_pitch - self._pitch_3d) * 0.16
+
+        # Avance de onda expansiva de impacto en el suelo
+        if self._ground_impact_t < 1.0:
+            self._ground_impact_t += dt * 3.4
+
+        # 5. Amortiguación suave del salto vertical
+        if abs(self._jump_y) > 0.1:
+            self._jump_y *= 0.84
+        else:
+            self._jump_y = 0.0
+
+        # 6. Motor de comportamientos vivos de NPC
+        if not self._esta_caminando and not self._pensando and not self._durmiendo:
+            self._tiempo_comportamiento += dt
+            self._temporizador_saludo += dt
+            if self._temporizador_saludo >= 10.0 and not self._saludando and not self._rascando:
+                self.forzar_saludo()
+
+            # Rascarse la cabeza forzado manual o de comportamiento
+            if self._rascando:
+                self._tiempo_rascar += dt
+                if random.random() < 0.12:
+                    self.agregar_emote("sparkle", offset_x=random.uniform(28.0, 42.0))
+                if self._tiempo_rascar >= self._duracion_rascar:
+                    self._rascando = False
+                    self._tiempo_rascar = 0.0
+
+            # Saludo forzado manual o temporizado
+            elif self._saludando:
                 self._tiempo_saludo += dt
+                if random.random() < 0.14:
+                    self.agregar_emote("sparkle" if random.random() < 0.65 else "star", offset_x=random.uniform(36.0, 48.0))
                 if self._tiempo_saludo >= self._duracion_saludo:
                     self._saludando = False
                     self._tiempo_saludo = 0.0
-                    self._temporizador_saludo = 0.0
+            else:
+                if self._comportamiento_idle == "RESPIRAR":
+                    self._tilt_mirada = 0.0
+                    self._temporizador_proximo_idle -= dt
+                    if self._temporizador_proximo_idle <= 0.0:
+                        self._tiempo_comportamiento = 0.0
+                        azar = random.random()
+                        if azar < 0.28:
+                            self._comportamiento_idle = "MIRAR_LADOS"
+                        elif azar < 0.52:
+                            self._comportamiento_idle = "SALUDAR"
+                        elif azar < 0.76:
+                            self._comportamiento_idle = "RASCAR"
+                            self.agregar_emote("sparkle", offset_x=34.0)
+                        else:
+                            self._comportamiento_idle = "ESTIRAR"
+                            self._squash_y = 1.14
+                            self._squash_x = 0.88
+                            self._jump_y = -4.5
+                            if random.random() < 0.40:
+                                self.agregar_emote("note")
+
+                elif self._comportamiento_idle == "MIRAR_LADOS":
+                    t_m = self._tiempo_comportamiento
+                    if t_m < 1.1:
+                        self._tilt_mirada = -3.8
+                    elif t_m < 1.6:
+                        self._tilt_mirada = 0.0
+                    elif t_m < 2.7:
+                        self._tilt_mirada = 3.8
+                    else:
+                        self._tilt_mirada = 0.0
+                        self._comportamiento_idle = "RESPIRAR"
+                        self._temporizador_proximo_idle = random.uniform(8.0, 16.0)
+
+                elif self._comportamiento_idle == "SALUDAR":
+                    if random.random() < 0.14:
+                        self.agregar_emote("sparkle" if random.random() < 0.65 else "star", offset_x=random.uniform(36.0, 48.0))
+                    if self._tiempo_comportamiento >= 2.2:
+                        self._comportamiento_idle = "RESPIRAR"
+                        self._temporizador_proximo_idle = random.uniform(9.0, 18.0)
+
+                elif self._comportamiento_idle == "RASCAR":
+                    if random.random() < 0.10:
+                        self.agregar_emote("sparkle", offset_x=random.uniform(28.0, 42.0))
+                    if self._tiempo_comportamiento >= 2.0:
+                        self._comportamiento_idle = "RESPIRAR"
+                        self._temporizador_proximo_idle = random.uniform(8.0, 16.0)
+
+                elif self._comportamiento_idle == "ESTIRAR":
+                    if self._tiempo_comportamiento >= 1.2:
+                        self._comportamiento_idle = "RESPIRAR"
+                        self._temporizador_proximo_idle = random.uniform(8.0, 15.0)
+
         else:
             if self._esta_caminando:
                 self._tiempo_quieto += dt
                 if self._tiempo_quieto > 0.22:
                     self._esta_caminando = False
-
-        # Amortiguación elástica de inclinación
-        self._tilt_deg += (self._tilt_objetivo - self._tilt_deg) * 0.25
-
-        # Amortiguación del salto al hacer clic
-        if abs(self._jump_y) > 0.1:
-            self._jump_y *= 0.85
-        else:
-            self._jump_y = 0.0
 
         self.update()
 
@@ -810,98 +1185,227 @@ class UtilinRender3DWidget(QWidget):
         elif self._pensando:
             # Flotación analítica
             bob_y = math.sin(self._t * 3.6) * 3.0 + self._jump_y
-        elif self._saludando:
-            # Pequeño rebote alegre durante el saludo
-            wave_hop = -abs(math.sin(self._tiempo_saludo * 6.0)) * 2.8
-            wave_tilt = math.sin(self._tiempo_saludo * 12.0) * 5.5
-            bob_y = math.sin(self._t * 2.4) * 3.5 + wave_hop + self._jump_y
+        elif self._saludando or self._comportamiento_idle == "SALUDAR":
+            # Saludo alegre y suave en fase armónica (frecuencia natural 7.2 rad/s)
+            t_sal = self._tiempo_saludo if self._saludando else self._tiempo_comportamiento
+            wave_hop = -abs(math.sin(t_sal * 7.2)) * 3.6
+            wave_tilt = math.sin(t_sal * 7.2) * 5.2
+            bob_y = math.sin(self._t * 2.4) * 2.5 + wave_hop + self._jump_y
         else:
             # Flotación / levitación idle suave
             bob_y = math.sin(self._t * 2.4) * 4.2 + self._jump_y
 
-        # Sombra de contacto 3D natural en el suelo
-        factor_sombra = max(0.58, min(1.15, 1.0 - (bob_y / 24.0)))
-        w_sombra = (88.0 if self._esta_caminando else 94.0) * factor_sombra
-        h_sombra = 12.0 * factor_sombra
+        # Sombra de contacto 3D multicapa natural en el suelo
+        factor_sombra = max(0.55, min(1.18, 1.0 - (bob_y / 24.0))) * self._squash_x
+        w_sombra = (90.0 if self._esta_caminando else 96.0) * factor_sombra
+        h_sombra = 13.0 * factor_sombra
 
+        # Capa 1: Penumbra difusa suave ambiental
         grad_sombra = QRadialGradient(cx, cy_sombra, w_sombra / 2.0)
-        grad_sombra.setColorAt(0.0, QColor(0, 0, 0, int(50 * factor_sombra)))
-        grad_sombra.setColorAt(0.55, QColor(0, 0, 0, int(18 * factor_sombra)))
+        grad_sombra.setColorAt(0.0, QColor(15, 23, 42, int(46 * factor_sombra)))
+        grad_sombra.setColorAt(0.50, QColor(30, 41, 59, int(20 * factor_sombra)))
         grad_sombra.setColorAt(1.0, QColor(0, 0, 0, 0))
 
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(grad_sombra)
         p.drawEllipse(QRectF(cx - w_sombra / 2.0, cy_sombra - h_sombra / 2.0, w_sombra, h_sombra))
 
-        # Selección de sprite y proporciones según estado
-        pix_a_dibujar = self._pix_neutral
-        es_caminata = False
-        escala_x_respiracion = 1.0
-        escala_y_respiracion = 1.0
+        # Capa 2: Núcleo de Oclusión Ambiental (AO) nítido bajo los pies
+        factor_ao = max(0.0, min(1.25, 1.0 - (bob_y / 14.0))) * self._squash_x
+        if factor_ao > 0.05:
+            w_ao = 48.0 * factor_ao
+            h_ao = 6.5 * factor_ao
+            grad_ao = QRadialGradient(cx, cy_sombra, w_ao / 2.0)
+            grad_ao.setColorAt(0.0, QColor(15, 23, 42, int(95 * factor_ao)))
+            grad_ao.setColorAt(0.70, QColor(15, 23, 42, int(35 * factor_ao)))
+            grad_ao.setColorAt(1.0, QColor(15, 23, 42, 0))
+            p.setBrush(grad_ao)
+            p.drawEllipse(QRectF(cx - w_ao / 2.0, cy_sombra - h_ao / 2.0, w_ao, h_ao))
 
-        if self._esta_caminando:
-            es_caminata = True
-            paso_idx = int(self._distancia_caminar / 24.0) % 2
-            pix_a_dibujar = self._pix_walk1 if paso_idx == 0 else self._pix_walk2
-            ancho_base = 122.0
-            alto_base = 154.0
-        elif self._saludando:
-            fase_wave = math.sin(self._tiempo_saludo * 11.0)
-            if fase_wave > -0.15 and not self._pix_wave.isNull():
-                pix_a_dibujar = self._pix_wave
-                ancho_base = 145.0
-                alto_base = 154.0
+        # Capa 3: Onda expansiva de impacto en el suelo (Ground shockwave ripple ring)
+        if self._ground_impact_t < 1.0:
+            onda_prog = self._ground_impact_t
+            r_x = (36.0 + onda_prog * 68.0) * self._squash_x
+            r_y = 6.0 + onda_prog * 12.0
+            alpha_onda = int(160.0 * (1.0 - onda_prog))
+            pen_onda = QPen(QColor(14, 165, 233, alpha_onda), max(1.0, 2.4 * (1.0 - onda_prog)))
+            p.setPen(pen_onda)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QRectF(cx - r_x, cy_sombra - r_y, r_x * 2.0, r_y * 2.0))
+            p.setPen(Qt.PenStyle.NoPen)
+
+        if self._modo_3d_puro:
+            if self._turntable_frames:
+                # 1. RENDERIZADO 3D REAL TURNTABLE ULTRA-FLUIDO (360° Real de Utilín auténtico)
+                num_frames = len(self._turntable_frames)
+                # Invertir yaw_deg para que el giro hacia la derecha coincida con el cursor hacia la derecha
+                ang_norm = (-self._yaw_3d) % 360.0
+                idx_frame = int(round(ang_norm / (360.0 / num_frames))) % num_frames
+
+                # Poses 3D articuladas realistas cuando está de frente:
+                wave_tilt_3d = 0.0
+                if idx_frame in (0, 1, 35) or abs(self._yaw_3d) < 24.0:
+                    if self._saludando or self._comportamiento_idle == "SALUDAR":
+                        pix_3d = self._pix_3d_wave
+                        t_sal = self._tiempo_saludo if self._saludando else self._tiempo_comportamiento
+                        wave_tilt_3d = math.sin(t_sal * 8.0) * 4.0
+                    elif self._rascando or self._comportamiento_idle == "RASCAR":
+                        pix_3d = self._pix_3d_rascar
+                        t_ras = self._tiempo_rascar if self._rascando else self._tiempo_comportamiento
+                        wave_tilt_3d = math.sin(t_ras * 10.0) * 2.8
+                    elif self._durmiendo or self._parpadeando or self._caricia_purr_t > 0.0:
+                        pix_3d = self._pix_3d_blink
+                    else:
+                        # Reposo neutral en 3D con ambos brazos abajo
+                        pix_3d = self._pix_3d_reposo
+                else:
+                    pix_3d = self._turntable_frames[idx_frame]
+
+                p.save()
+                cy_pj = cy_sombra - 12.0 + bob_y
+                p.translate(cx, cy_pj)
+                p.rotate(self._tilt_deg + waddle_tilt + wave_tilt_3d)
+                
+                # Deformación squash & stretch orgánica con compresión sutil de pitch vertical
+                factor_pitch = max(0.88, min(1.12, 1.0 - self._pitch_mirada * 0.025))
+                p.scale(self._squash_x, self._squash_y * factor_pitch)
+
+                ancho_pj = 152.0
+                alto_pj = ancho_pj * (pix_3d.height() / pix_3d.width())
+                p.drawPixmap(QRectF(-ancho_pj / 2.0, -alto_pj, ancho_pj, alto_pj).toRect(), pix_3d)
+
+                p.restore()
             else:
-                pix_a_dibujar = self._pix_neutral
-                ancho_base = 146.0
+                # Fallback a renderizado geométrico sintético
+                renderizar_utilin_3d(
+                    p,
+                    cx,
+                    cy_sombra - 75.0 + bob_y,
+                    yaw_deg=self._yaw_3d,
+                    pitch_deg=self._pitch_3d,
+                    roll_deg=self._tilt_deg + waddle_tilt,
+                    wave_arm=self._wave_arm_t,
+                    walk=self._walk_cycle_t,
+                    eye_dx=self._yaw_3d * 0.035,
+                    eye_dy=self._pitch_3d * 0.035,
+                    blink=bool(self._parpadeando or self._caricia_purr_t > 0.0 or self._durmiendo),
+                    escala_x=self._squash_x,
+                    escala_y=self._squash_y,
+                )
+        else:
+            # 2. Modo Ilustración 2.5D Fallback (Original de Utilín intacto)
+            pix_a_dibujar = self._pix_neutral
+            es_caminata = False
+            ancho_base = 146.0
+            alto_base = 154.0
+
+            if self._esta_caminando:
+                es_caminata = True
+                paso_idx = int(self._distancia_caminar / 24.0) % 2
+                if self._direccion_caminar == -1:
+                    pix_a_dibujar = self._pix_walk1_l if paso_idx == 0 else self._pix_walk2_l
+                else:
+                    pix_a_dibujar = self._pix_walk1 if paso_idx == 0 else self._pix_walk2
+                ancho_base = 122.0
                 alto_base = 154.0
-        elif self._durmiendo:
-            # Postura relajada de siesta
-            escala_x_respiracion = 1.04 - math.sin(self._t * 1.4) * 0.015
-            escala_y_respiracion = 0.96 + math.sin(self._t * 1.4) * 0.015
-            pix_a_dibujar = self._pix_neutral
-            ancho_base = 146.0
-            alto_base = 154.0
-        else:
-            # Respiración elástica en reposo
-            escala_x_respiracion = 1.0 + math.cos(self._t * 2.4) * 0.012
-            escala_y_respiracion = 1.0 - math.cos(self._t * 2.4) * 0.012
-            pix_a_dibujar = self._pix_neutral
-            ancho_base = 146.0
-            alto_base = 154.0
+            elif self._saludando or self._comportamiento_idle == "SALUDAR":
+                t_sal = self._tiempo_saludo if self._saludando else self._tiempo_comportamiento
+                fase_wave = math.sin(t_sal * 11.0)
+                if fase_wave > -0.15 and not self._pix_wave.isNull():
+                    pix_a_dibujar = self._pix_wave
+                    ancho_base = 145.0
+                    alto_base = 154.0
+                else:
+                    pix_a_dibujar = self._pix_neutral
+                    ancho_base = 146.0
+                    alto_base = 154.0
+            else:
+                # Reposo neutral e interactivo con la ilustración original 100% intacta (ojos originales)
+                pix_a_dibujar = self._pix_neutral
 
-        if not pix_a_dibujar.isNull():
-            ancho_pj = ancho_base * escala_x_respiracion
-            alto_pj = alto_base * escala_y_respiracion
-            cy_pj = cy_sombra - (alto_pj / 2.0) - 2.0 + bob_y
+            # Respiración elástica según siesta o vigilia
+            if self._durmiendo:
+                escala_x_respiracion = 1.04 - math.sin(self._t * 1.4) * 0.015
+                escala_y_respiracion = 0.96 + math.sin(self._t * 1.4) * 0.015
+            else:
+                escala_x_respiracion = 1.0 + math.cos(self._t * 2.4) * 0.012
+                escala_y_respiracion = 1.0 - math.cos(self._t * 2.4) * 0.012
 
-            rotacion_total = self._tilt_deg + waddle_tilt + wave_tilt
+            if not pix_a_dibujar.isNull():
+                ancho_pj = ancho_base * escala_x_respiracion * self._squash_x
+                alto_pj = alto_base * escala_y_respiracion * self._squash_y
+                cy_pj = cy_sombra - (alto_pj / 2.0) - 2.0 + bob_y
 
-            t = QTransform()
-            t.translate(cx, cy_pj + alto_pj * 0.40)
-            if es_caminata and self._direccion_caminar == -1:
-                t.scale(-1.0, 1.0)
-            t.rotate(rotacion_total)
-            t.translate(-cx, -(cy_pj + alto_pj * 0.40))
+                rotacion_total = self._tilt_deg + waddle_tilt + wave_tilt + self._gaze_tilt + self._tilt_mirada
+                yaw_factor = self._gaze_tilt + self._tilt_mirada + (waddle_tilt * 0.45)
+                pitch_actual = self._pitch_mirada
 
-            p.setTransform(t)
-            rect_pj = QRectF(cx - ancho_pj / 2.0, cy_pj - alto_pj / 2.0, ancho_pj, alto_pj)
-            p.drawPixmap(rect_pj.toRect(), pix_a_dibujar)
-            p.resetTransform()
+                t = QTransform()
+                pivot_x = cx
+                pivot_y = cy_pj + alto_pj * 0.40
+                t.translate(pivot_x, pivot_y)
 
-            # Dibujar emotes flotantes activos (Corazoncitos, Estrellitas, Zzz)
-            for em in self._emotes:
-                tipo = em["tipo"]
-                alpha = int(em["alpha"])
-                if tipo == "heart":
-                    _dibujar_corazon(p, em["x"], em["y"], em["tamano"], alpha)
-                elif tipo == "star":
-                    _dibujar_estrella(p, em["x"], em["y"], em["tamano"], alpha)
-                elif tipo == "zzz":
-                    _dibujar_zzz(p, em["x"], em["y"], em["tamano"], alpha)
-        else:
-            p.setPen(QColor("#003D95"))
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "🤖 Utilín")
+                # El sprite ya está orientado correctamente sin reflejar el rostro (sin espejo)
+                # Deformación 3.5D de perspectiva angular (Yaw depth shear)
+                shear_x = math.tan(math.radians(max(-16.0, min(16.0, yaw_factor)))) * 0.040
+                t.shear(shear_x, 0.0)
+
+                # Acortamiento de perspectiva vertical (Pitch foreshortening)
+                pitch_scale_y = 1.0 - abs(pitch_actual) * 0.024
+                t.scale(1.0, max(0.85, pitch_scale_y))
+
+                # Rotación/balanceo 3D
+                t.rotate(rotacion_total)
+                t.translate(-pivot_x, -pivot_y)
+
+                p.setTransform(t)
+                rect_pj = QRectF(cx - ancho_pj / 2.0, cy_pj - alto_pj / 2.0, ancho_pj, alto_pj)
+                p.drawPixmap(rect_pj.toRect(), pix_a_dibujar)
+
+                # Brillo especular volumétrico 3D sobre la curvatura de la cúpula/cabeza
+                hl_x = cx + yaw_factor * 2.2 - (ancho_pj * 0.07)
+                hl_y = cy_pj - (alto_pj * 0.41) + (pitch_actual * 1.5)
+                hl_w = ancho_pj * 0.38
+                hl_h = alto_pj * 0.13
+
+                grad_hl = QRadialGradient(hl_x, hl_y, hl_w * 0.5)
+                grad_hl.setColorAt(0.0, QColor(255, 255, 255, 75))
+                grad_hl.setColorAt(0.55, QColor(255, 255, 255, 26))
+                grad_hl.setColorAt(1.0, QColor(255, 255, 255, 0))
+
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(grad_hl)
+                p.drawEllipse(QRectF(hl_x - hl_w / 2.0, hl_y - hl_h / 2.0, hl_w, hl_h))
+
+                # Luz ambiental de rebote inferior 3D (Ground bounce light)
+                bounce_y = cy_pj + (alto_pj * 0.38)
+                bounce_w = ancho_pj * 0.42
+                bounce_h = alto_pj * 0.10
+                grad_bounce = QRadialGradient(cx, bounce_y, bounce_w * 0.5)
+                grad_bounce.setColorAt(0.0, QColor(255, 255, 255, 28))
+                grad_bounce.setColorAt(1.0, QColor(255, 255, 255, 0))
+                p.setBrush(grad_bounce)
+                p.drawEllipse(QRectF(cx - bounce_w / 2.0, bounce_y - bounce_h / 2.0, bounce_w, bounce_h))
+
+                p.resetTransform()
+            else:
+                p.setPen(QColor("#003D95"))
+                p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "🤖 Utilín")
+
+        # Dibujar emotes flotantes activos (Corazoncitos, Estrellitas, Zzz, Notas)
+        for em in self._emotes:
+            tipo = em["tipo"]
+            alpha = int(em["alpha"])
+            if tipo == "heart":
+                _dibujar_corazon(p, em["x"], em["y"], em["tamano"], alpha)
+            elif tipo == "star":
+                _dibujar_estrella(p, em["x"], em["y"], em["tamano"], alpha)
+            elif tipo == "zzz":
+                _dibujar_zzz(p, em["x"], em["y"], em["tamano"], alpha)
+            elif tipo == "note":
+                _dibujar_nota_musical(p, em["x"], em["y"], em["tamano"], alpha)
+            elif tipo in ("sparkle", "destello"):
+                _dibujar_destello(p, em["x"], em["y"], em["tamano"], alpha)
 
         p.end()
 
@@ -959,6 +1463,10 @@ class MascotaWidget(QWidget):
         self._nombre_actividad: str | None = None
         self._segundos_actividad: int = 0
         self._globo_visible: bool = True
+        self._temporizador_barks: float = random.uniform(600.0, 1200.0)
+        self._contador_caricias: int = 0
+        self._ultimo_hover_x: float | None = None
+        self._ultimo_signo_hover: int = 0
 
         layout_raiz = QVBoxLayout(self)
         layout_raiz.setContentsMargins(4, 4, 4, 4)
@@ -993,7 +1501,7 @@ class MascotaWidget(QWidget):
             "Utilín — Mascota Virtual de Control de Tiempos\n"
             "• Arrastra para moverme a cualquier sitio (¡caigo con gravedad!)\n"
             "• Doble clic para abrir la aplicación\n"
-            "• Clic derecho para jugar, acariciar o hablar con IA"
+            "• Clic derecho para jugar, acariciar, saludar o rascarse la cabeza"
         )
         layout_raiz.addWidget(self.lbl_mascota, 0, Qt.AlignmentFlag.AlignCenter)
 
@@ -1019,8 +1527,14 @@ class MascotaWidget(QWidget):
 
         hilo = HiloConsultaIA(self.srv_ia, pregunta, self)
         hilo.respuesta_lista.connect(self._al_recibir_respuesta_ia)
+        hilo.finished.connect(lambda: self._limpiar_hilo(hilo))
         self._hilos_ia.append(hilo)
         hilo.start()
+
+    def _limpiar_hilo(self, hilo: Any) -> None:
+        """Elimina de forma segura la referencia al hilo terminado."""
+        if hilo in self._hilos_ia:
+            self._hilos_ia.remove(hilo)
 
     def _al_recibir_respuesta_ia(self, respuesta: Any) -> None:
         """Muestra la respuesta en el globo y hace que Utilín celebre con eureka bot."""
@@ -1108,12 +1622,14 @@ class MascotaWidget(QWidget):
             self.globo.btn_copiar.setVisible(False)
             self.globo.btn_volver_reloj.setVisible(False)
             self.globo.espaciador_izq.setVisible(True)
+            self.globo.btn_chat.setVisible(not self.globo._modo_chat)
 
             if not self.globo._modo_chat:
                 self.globo.setFixedWidth(self.globo._ancho_compacto)
-                self.globo.lbl_actividad.setFixedWidth(244)
+                self.globo.lbl_actividad.setFixedWidth(264)
             else:
-                self.globo.lbl_actividad.setFixedWidth(278)
+                self.globo.setFixedWidth(self.globo._ancho_expandido)
+                self.globo.lbl_actividad.setFixedWidth(290)
 
             self.globo.scroll_mensaje.setFixedHeight(28)
             self.lbl_actividad.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1168,6 +1684,24 @@ class MascotaWidget(QWidget):
             self._tiempo_inactivo = 0.0
             return
 
+        # Seguimiento de mirada 3D inteligente en 2 ejes (Yaw horizontal y Pitch vertical)
+        try:
+            pos_cursor = QCursor.pos()
+            cx_mascota = self.x() + (self.width() // 2)
+            cy_mascota = self.y() + (self.height() // 2)
+            dist_x = pos_cursor.x() - cx_mascota
+            dist_y = pos_cursor.y() - cy_mascota
+            dist_total = math.hypot(dist_x, dist_y)
+
+            if dist_total < 650 and not self.lbl_mascota._esta_caminando and not self.lbl_mascota._durmiendo:
+                self.lbl_mascota.set_gaze_objetivo(max(-3.5, min(3.5, dist_x * 0.0075)))
+                self.lbl_mascota.set_pitch_objetivo(max(-3.0, min(3.0, dist_y * 0.006)))
+            else:
+                self.lbl_mascota.set_gaze_objetivo(0.0)
+                self.lbl_mascota.set_pitch_objetivo(0.0)
+        except Exception:
+            pass
+
         # 1. Física de caída libre con gravedad al soltarlo en el aire
         if self._cayendo:
             self._velocidad_caida += 1400.0 * dt
@@ -1176,7 +1710,7 @@ class MascotaWidget(QWidget):
                 nueva_y = self._y_suelo
                 self._cayendo = False
                 self._velocidad_caida = 0.0
-                self.lbl_mascota.activar_saltito()
+                self.lbl_mascota.impacto_suelo()
                 self.lbl_mascota.agregar_emote("star")
                 self._suelo_anclaje = nueva_y + self.height()
             self.move(self.x(), nueva_y)
@@ -1224,6 +1758,13 @@ class MascotaWidget(QWidget):
             if not self.lbl_mascota._durmiendo:
                 self.lbl_mascota.set_durmiendo(True)
 
+        # Diálogos ambientales periódicos de oficina ("Barks" estilo NPC)
+        if not self._nombre_actividad and not self.globo._modo_chat and not self.lbl_mascota._durmiendo:
+            self._temporizador_barks -= dt
+            if self._temporizador_barks <= 0.0:
+                self._temporizador_barks = random.uniform(900.0, 1500.0)
+                self.dar_consejo_ambientales()
+
         # 5. Toma de decisiones de paseo autónomo (cada 12-16 segundos)
         if self._permitir_paseo_libre and not self.lbl_mascota._durmiendo and not self.globo._modo_chat:
             self._temporizador_decision += dt
@@ -1261,11 +1802,33 @@ class MascotaWidget(QWidget):
         self.lbl_mascota.activar_saltito()
 
     def acariciar(self) -> None:
-        """Le da caricias y afecto a Utilín (saltito y corazoncitos)."""
-        self.lbl_mascota.despertar()
+        """Le da caricias y afecto a Utilín con ronroneo elástico 3D y corazoncitos."""
         self._tiempo_inactivo = 0.0
+        self.lbl_mascota.acariciar()
+
+    def dar_consejo_ambientales(self) -> None:
+        """Muestra un consejo amable y espontáneo de salud laboral o motivación en el globo."""
+        barks = [
+            ("¡Recuerda tomar un poco de agua fresca! 💧 Tu mente te lo agradecerá.", "heart"),
+            ("Chequeo de postura: relaja los hombros y alinea la espalda. 🧘‍♂️", "star"),
+            ("Regla 20-20-20: mira a lo lejos por 20 segundos para relajar la vista. 👀✨", "sparkle"),
+            ("¡Excelente ritmo de trabajo! Cada paso cuenta hacia la meta. 🚀", "star"),
+            ("Si una tarea se hace pesada, divídela en metas pequeñas. ¡Tú puedes! 📋⚡", "sparkle"),
+            ("Respira profundo... un segundo de calma recarga tu energía al 100%. ☕", "heart"),
+            ("¡Mucho éxito con tus labores de hoy! Aquí estoy acompañándote. ✨🙌", "note"),
+        ]
+        frase, emote = random.choice(barks)
+        self.lbl_mascota.despertar()
         self.lbl_mascota.activar_saltito()
-        self.lbl_mascota.agregar_emote("heart")
+        self.lbl_mascota.agregar_emote(emote)
+        if not self.globo._modo_chat:
+            self.globo.mostrar_respuesta_ia(frase, accion_ejecutada=None)
+            QTimer.singleShot(9000, self._auto_cerrar_bark)
+
+    def _auto_cerrar_bark(self) -> None:
+        """Restaura la vista del cronómetro tras un consejo ambiental si el usuario no abrió chat."""
+        if self.globo._modo_respuesta_ia and not self.globo._modo_chat:
+            self.globo.volver_a_cronometro()
 
     def alternar_paseo_libre(self, activo: bool) -> None:
         """Habilita o deshabilita los paseos autónomos de Utilín."""
@@ -1281,6 +1844,19 @@ class MascotaWidget(QWidget):
             self._tiempo_inactivo = 0.0
         else:
             self.lbl_mascota.set_durmiendo(True)
+
+    def rascar_cabeza(self) -> None:
+        """Acción interactiva para rascarse la cabeza con la mano."""
+        self.lbl_mascota.forzar_rascar()
+
+    def _alternar_modo_render_3d(self) -> None:
+        """Alterna entre el renderizado 3D real 360° y la ilustración 2.5D."""
+        self.lbl_mascota._modo_3d_puro = not self.lbl_mascota._modo_3d_puro
+        if self.lbl_mascota._modo_3d_puro:
+            self.lbl_mascota.agregar_emote("sparkle")
+        else:
+            self.lbl_mascota.agregar_emote("heart")
+        self.lbl_mascota.update()
 
     # ------------------------------------------------------------------
     # Arrastre suave con física de inercia e inclinación
@@ -1329,6 +1905,22 @@ class MascotaWidget(QWidget):
                 self._ultimo_pos_raton = pos_actual
                 self.lbl_mascota.registrar_movimiento(vx)
                 return True
+            else:
+                # Detección táctil de caricias al pasar el mouse por encima repetidamente
+                ev_m = evento
+                if objeto in (self.lbl_mascota, self):
+                    pos_loc = ev_m.position().x() if hasattr(ev_m, "position") else ev_m.x()
+                    if self._ultimo_hover_x is not None:
+                        dx_hover = pos_loc - self._ultimo_hover_x
+                        if abs(dx_hover) > 5:
+                            signo = 1 if dx_hover > 0 else -1
+                            if self._ultimo_signo_hover != 0 and signo != self._ultimo_signo_hover:
+                                self._contador_caricias += 1
+                                if self._contador_caricias >= 3:
+                                    self._contador_caricias = 0
+                                    self.acariciar()
+                            self._ultimo_signo_hover = signo
+                    self._ultimo_hover_x = pos_loc
 
         elif t == QEvent.Type.MouseButtonRelease:
             if self._arrastrando:
@@ -1356,7 +1948,18 @@ class MascotaWidget(QWidget):
                     self.al_restaurar()
                 return True
 
+        elif t == QEvent.Type.Wheel:
+            if self.lbl_mascota._modo_3d_puro:
+                self.lbl_mascota.wheelEvent(evento)
+                return True
+
         return super().eventFilter(objeto, evento)
+
+    def wheelEvent(self, event) -> None:
+        if self.lbl_mascota._modo_3d_puro:
+            self.lbl_mascota.wheelEvent(event)
+            return
+        super().wheelEvent(event)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -1380,14 +1983,17 @@ class MascotaWidget(QWidget):
         if self.al_restaurar:
             act_abrir.triggered.connect(self.al_restaurar)
 
-        act_chat = menu.addAction(obtener_icono("message-square", color="#003D95", tamano=14), "Hablar con Utilín IA")
-        act_chat.triggered.connect(self.globo.alternar_modo_chat)
-
         act_saludar = menu.addAction(obtener_icono("sparkles", color="#0284C7", tamano=14), "Saludar")
         act_saludar.triggered.connect(self.lbl_mascota.forzar_saludo)
 
-        act_caricia = menu.addAction(obtener_icono("sparkles", color="#E11D48", tamano=14), "Acariciar a Utilín")
+        act_rascar = menu.addAction(obtener_icono("smile", color="#7C3AED", tamano=14), "Rascarse la cabeza")
+        act_rascar.triggered.connect(self.lbl_mascota.forzar_rascar)
+
+        act_caricia = menu.addAction(obtener_icono("heart", color="#E11D48", tamano=14), "Acariciar a Utilín")
         act_caricia.triggered.connect(self.acariciar)
+
+        act_consejo = menu.addAction(obtener_icono("help", color="#F59E0B", tamano=14), "Consejo de Utilín")
+        act_consejo.triggered.connect(self.dar_consejo_ambientales)
 
         act_pelota = menu.addAction(obtener_icono("play", color="#F59E0B", tamano=14), "Jugar con la pelota")
         act_pelota.triggered.connect(self.jugar_pelota)
@@ -1396,6 +2002,12 @@ class MascotaWidget(QWidget):
         act_paseo.setCheckable(True)
         act_paseo.setChecked(self._permitir_paseo_libre)
         act_paseo.toggled.connect(self.alternar_paseo_libre)
+
+        act_render = menu.addAction(
+            obtener_icono("eye", color="#003D95", tamano=14),
+            "Cambiar a Ilustración 2.5D" if self.lbl_mascota._modo_3d_puro else "Activar Modo 3D Real (360°)",
+        )
+        act_render.triggered.connect(self._alternar_modo_render_3d)
 
         act_siesta = menu.addAction(
             obtener_icono("clock", color="#6366F1", tamano=14),
@@ -1432,3 +2044,19 @@ class MascotaWidget(QWidget):
             act_salir.triggered.connect(self.al_cerrar_definitivo)
 
         menu.exec(event.globalPos())
+
+    def closeEvent(self, event) -> None:
+        """Detiene timers y libera recursos al cerrar el widget."""
+        if hasattr(self, "_timer_autonomia") and self._timer_autonomia:
+            self._timer_autonomia.stop()
+        if hasattr(self, "lbl_mascota") and hasattr(self.lbl_mascota, "_timer_anim") and self.lbl_mascota._timer_anim:
+            self.lbl_mascota._timer_anim.stop()
+        if hasattr(self, "globo") and hasattr(self.globo, "_timer_reloj") and self.globo._timer_reloj:
+            self.globo._timer_reloj.stop()
+
+        for h in list(self._hilos_ia):
+            if h.isRunning():
+                h.quit()
+                h.wait(200)
+        self._hilos_ia.clear()
+        super().closeEvent(event)

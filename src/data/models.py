@@ -44,9 +44,11 @@ from data.enums import (
     EstadoActividad,
     EstadoAprobacion,
     EstadoJornada,
+    EstadoProyecto,
     Lugar,
     MotivoRevision,
     Prioridad,
+    PrioridadRecordatorio,
     Recurrencia,
     RespuestaRecordatorio,
     TipoActividad,
@@ -54,6 +56,7 @@ from data.enums import (
     TipoPausa,
     TipoRevision,
     TipoSolicitante,
+    UnidadTiempo,
 )
 from data.tiempo import ahora
 
@@ -207,6 +210,43 @@ class Jornada(Base):
     pausas: Mapped[list[Pausa]] = relationship(back_populates="jornada")
 
 
+class MacroTarea(Base):
+    """Proyecto o macro-tarea de largo plazo (Lead Time vs. Effort Time)."""
+
+    __tablename__ = "macro_tareas"
+    __table_args__ = (
+        _check_enum("estado", EstadoProyecto),
+        _check_enum("prioridad", Prioridad),
+        _check_enum("unidad_tiempo", UnidadTiempo),
+        Index("ix_macro_tareas_estado", "estado"),
+        Index("ix_macro_tareas_fechas", "fecha_inicio", "fecha_fin"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    descripcion: Mapped[str | None] = mapped_column(Text)
+    responsable: Mapped[str] = mapped_column(String(120), default="")
+    categoria_id: Mapped[int | None] = mapped_column(ForeignKey("categorias.id", ondelete="SET NULL"))
+    solicitante_id: Mapped[int | None] = mapped_column(ForeignKey("solicitantes.id", ondelete="SET NULL"))
+    prioridad: Mapped[str] = mapped_column(String(20), default=Prioridad.NORMAL.value)
+    estado: Mapped[str] = mapped_column(String(20), default=EstadoProyecto.EN_CURSO.value)
+
+    fecha_inicio: Mapped[date] = mapped_column(Date)
+    fecha_fin: Mapped[date | None] = mapped_column(Date)
+
+    tiempo_dedicado_manual_min: Mapped[int] = mapped_column(Integer, default=0)
+    unidad_tiempo: Mapped[str] = mapped_column(String(20), default=UnidadTiempo.SEMANAS.value)
+    valor_unidad: Mapped[float] = mapped_column(Float, default=0.0)
+
+    motivo_espera: Mapped[str | None] = mapped_column(Text)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora)
+    actualizado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora, onupdate=ahora)
+
+    categoria: Mapped[Categoria | None] = relationship()
+    solicitante: Mapped[Solicitante | None] = relationship()
+    actividades: Mapped[list[Actividad]] = relationship(back_populates="macro_tarea")
+
+
 class Actividad(Base):
     """Actividad (o pieza, o revisión) con su cronómetro.
 
@@ -239,6 +279,7 @@ class Actividad(Base):
     jornada_id: Mapped[int] = mapped_column(ForeignKey("jornadas.id", ondelete="RESTRICT"))
     categoria_id: Mapped[int | None] = mapped_column(ForeignKey("categorias.id", ondelete="SET NULL"))
     plantilla_id: Mapped[int | None] = mapped_column(ForeignKey("plantillas.id", ondelete="SET NULL"))
+    macro_tarea_id: Mapped[int | None] = mapped_column(ForeignKey("macro_tareas.id", ondelete="SET NULL"), index=True)
 
     nombre: Mapped[str] = mapped_column(String(200))
     tipo: Mapped[str] = mapped_column(String(20), default=TipoActividad.PLANEADA.value)
@@ -285,6 +326,7 @@ class Actividad(Base):
     jornada: Mapped[Jornada] = relationship(back_populates="actividades")
     categoria: Mapped[Categoria | None] = relationship()
     plantilla: Mapped[Plantilla | None] = relationship()
+    macro_tarea: Mapped[MacroTarea | None] = relationship(back_populates="actividades")
     solicitante: Mapped[Solicitante | None] = relationship(foreign_keys=[solicitante_id])
     revision_solicitante: Mapped[Solicitante | None] = relationship(foreign_keys=[revision_solicitante_id])
     actividad_padre: Mapped[Actividad | None] = relationship(
@@ -424,4 +466,29 @@ class ItemPlaneacion(Base):
     completado_en: Mapped[datetime | None] = mapped_column(DateTime)
 
     categoria: Mapped[Categoria | None] = relationship()
+
+
+class RecordatorioProgramado(Base):
+    """Recordatorio personal programado por fecha, hora y prioridad (Alta, Media, Baja)."""
+
+    __tablename__ = "recordatorios_programados"
+    __table_args__ = (
+        _check_enum("prioridad", PrioridadRecordatorio),
+        Index(
+            "ix_recordatorios_programados_pendientes",
+            "completado",
+            "notificado",
+            "fecha_hora",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200))
+    descripcion: Mapped[str | None] = mapped_column(Text)
+    fecha_hora: Mapped[datetime] = mapped_column(DateTime)
+    prioridad: Mapped[str] = mapped_column(String(20), default=PrioridadRecordatorio.ALTA.value)
+    completado: Mapped[bool] = mapped_column(Boolean, default=False)
+    notificado: Mapped[bool] = mapped_column(Boolean, default=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora)
+
 
